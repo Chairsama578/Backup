@@ -1,0 +1,81 @@
+// state.js — app state and validated transition functions.
+
+const VALID_TRANSITIONS = {
+    idle:     ["uploaded"],
+    uploaded: ["idle", "detected"],
+    detected: ["uploaded", "detected"],
+};
+
+const state = {
+    stage:       "idle",
+    pages:       [],
+    currentFile: null,   // { path, name, size }
+    pageIndex:   0,
+    fileQueue:   [],     // [{ path, name, size }, ...]
+    queueIndex:  0,
+
+    // Chat
+    chatMessages: [],    // [{ role: 'user'|'bot', text: '...' }]
+    activeTab:    'history',  // 'history' | 'chat'
+};
+
+function setStage(next) {
+    const allowed = VALID_TRANSITIONS[state.stage];
+    if (!allowed || !allowed.includes(next)) {
+        console.warn(`Invalid transition: ${state.stage} -> ${next}`);
+        return;
+    }
+    state.stage = next;
+    document.querySelector(".hero").dataset.stage = next;
+    document.getElementById("submit-label").textContent =
+        next === "detected" ? "Doc lai" : "Doc van ban";
+}
+
+function setFiles(files) {
+    state.fileQueue = files;
+    state.queueIndex = 0;
+    state.currentFile = files[0];
+    _updateFilePill();
+    setStage("uploaded");
+}
+
+function setCurrentFile(file) {
+    state.currentFile = file;
+    _updateFilePill();
+}
+
+function _updateFilePill() {
+    const f = state.currentFile;
+    document.getElementById("file-name").textContent = f.name;
+    const label = state.fileQueue.length > 1
+        ? `${_formatSize(f.size).toUpperCase()}  ·  ${state.queueIndex + 1}/${state.fileQueue.length}`
+        : _formatSize(f.size).toUpperCase();
+    document.getElementById("file-size").textContent = label;
+}
+
+function setPages(pages) {
+    state.pages = pages;
+    state.pageIndex = 0;
+}
+
+function _formatSize(bytes) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+// ── Chat state ────────────────────────────────────────────────────────────
+
+function addChatMessage(role, text) {
+    state.chatMessages.push({ role, text });
+}
+
+function clearChat() {
+    state.chatMessages = [];
+}
+
+function fullDocumentText() {
+    return state.pages
+        .map((page) => page.paragraphs.map((p) => p.text).join("\n"))
+        .join("\n\n--- Trang moi ---\n\n");
+}

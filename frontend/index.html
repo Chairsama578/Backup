@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChatBoxOCR</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Top bar -->
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-logo">&#9671;</span>
+            <span class="brand-name">ChatBoxOCR</span>
+        </div>
+    </header>
+
+    <!-- 3-column app body -->
+    <div class="app-body">
+        <!-- Left panel — folder browser -->
+        <aside class="side-panel left-panel" id="left-panel">
+            <div class="panel-header mono"><span class="panel-header-icon">&#128193;</span> Thu muc</div>
+            <div class="folder-controls">
+                <button class="folder-choose-btn" id="folder-choose">Chon thu muc</button>
+                <button class="folder-refresh-btn hidden" id="folder-refresh" title="Lam moi">&#8635;</button>
+            </div>
+            <div class="folder-path mono hidden" id="folder-path"></div>
+            <div class="folder-file-list" id="folder-file-list">
+                <div class="folder-empty" id="folder-empty">Chon mot thu muc</div>
+            </div>
+        </aside>
+
+        <!-- Center — main OCR flow -->
+        <main class="hero" data-stage="idle">
+            <div class="eyebrow mono">Vietnamese OCR + Chat</div>
+
+            <h1 class="display serif">
+                Doc tai lieu tieng Viet, <em>chinh xac</em>.
+            </h1>
+
+            <p class="lede">
+                Tai len tai lieu, anh chup hoac PDF tieng Viet.
+                Trich xuat van ban giu nguyen dau, san sang de sao chep hoac xuat file.
+                Tro chuyen voi tai lieu qua ChatBox.
+            </p>
+
+            <!-- Drop zone -->
+            <form id="upload-form" class="upload-form">
+                <div class="dropzone" id="drop-zone">
+                    <div class="dropzone-idle">
+                        <div class="dropzone-icon">&#11014;</div>
+                        <div class="dropzone-prompt">
+                            Keo tha tep hoac <span class="link">chon tu may</span>
+                        </div>
+                        <div class="dropzone-hint mono">PDF &middot; JPG &middot; PNG</div>
+                    </div>
+                    <div class="dropzone-uploaded">
+                        <div class="file-pill">
+                            <div class="file-icon">&#128196;</div>
+                            <div class="file-meta">
+                                <div class="file-name" id="file-name">&mdash;</div>
+                                <div class="file-size mono" id="file-size">&mdash;</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CTA row -->
+                <div class="cta-row">
+                    <button type="submit" id="submit-btn" class="btn btn-primary">
+                        <span class="spinner hidden" id="spinner"></span>
+                        <span class="btn-icon">&#10022;</span>
+                        <span id="submit-label">Doc van ban</span>
+                    </button>
+
+                    <div class="cta-actions">
+                        <div class="cta-divider"></div>
+                        <button type="button" id="preview-btn" class="btn btn-ghost">
+                            <span class="btn-icon">&#9678;</span> Xem truoc
+                        </button>
+                        <button type="button" id="copy-btn" class="btn btn-ghost">
+                            <span class="btn-icon">&#9112;</span> Sao chep
+                        </button>
+                        <button type="button" id="download-btn" class="btn btn-ghost">
+                            <span class="btn-icon">&#11014;</span> Tai .docx
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Progress box -->
+                <div class="progress-box hidden" id="progress-box">
+                    <div class="progress-stage" data-stage="loading">
+                        <span class="progress-dot"></span>
+                        <span class="progress-label">Dang tai mo hinh&hellip;</span>
+                    </div>
+                    <div class="progress-stage" data-stage="detect">
+                        <span class="progress-dot"></span>
+                        <span class="progress-label">Phat hien dong chu</span>
+                    </div>
+                    <div class="progress-stage" data-stage="layout">
+                        <span class="progress-dot"></span>
+                        <span class="progress-label">Phan tich bo cuc</span>
+                    </div>
+                    <div class="progress-stage" data-stage="recognize">
+                        <span class="progress-dot"></span>
+                        <span class="progress-label">Nhan dang van ban</span>
+                    </div>
+                    <div class="progress-stage" data-stage="correct">
+                        <span class="progress-dot"></span>
+                        <span class="progress-label">Sua loi chinh ta</span>
+                    </div>
+                </div>
+
+                <!-- Status banner -->
+                <div id="status" class="status hidden">
+                    <span id="status-text"></span>
+                </div>
+
+                <!-- Detection metadata -->
+                <div class="detection-meta mono" id="detection-meta"></div>
+            </form>
+
+            <!-- Detected text -->
+            <section id="result-section" class="result-section">
+                <pre id="result-text"></pre>
+            </section>
+        </main>
+
+        <!-- Right panel — History + Chat tabs -->
+        <aside class="side-panel right-panel" id="right-panel">
+            <div class="panel-tabs">
+                <button class="panel-tab active" id="tab-history">Lich su</button>
+                <button class="panel-tab" id="tab-chat">Chat</button>
+            </div>
+
+            <!-- History tab -->
+            <div id="history-panel-content">
+                <div class="history-search-wrapper">
+                    <input type="text" class="history-search mono" id="history-search" placeholder="Tim kiem&hellip;">
+                </div>
+                <div class="history-list" id="history-list">
+                    <div class="history-empty" id="history-empty">Chua co lich su</div>
+                </div>
+            </div>
+
+            <!-- Chat tab -->
+            <div id="chat-panel-content" class="hidden">
+                <div class="chat-messages" id="chat-messages">
+                    <div class="chat-empty" id="chat-empty">
+                        Quet tai lieu de bat dau tro chuyen.
+                    </div>
+                </div>
+                <div class="chat-input-row">
+                    <input type="text"
+                           class="chat-input mono"
+                           id="chat-input"
+                           placeholder="Hoi ve tai lieu...">
+                    <button class="chat-send-btn" id="chat-send-btn">Gui</button>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer mono">
+        <span>&copy; 2026 ChatBoxOCR - v0.1.0</span>
+        <span>PiziTech Internship Demo</span>
+    </footer>
+
+    <!-- Preview Modal -->
+    <div id="preview-modal" class="modal hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <div class="modal-file">
+                    <span class="file-icon">&#128196;</span>
+                    <div>
+                        <div class="modal-filename" id="modal-filename">&mdash;</div>
+                        <div class="mono modal-caption" id="modal-caption">DETECTED</div>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <div class="modal-page-nav hidden" id="modal-page-nav">
+                        <button id="modal-prev-page" type="button" class="btn btn-solid">&#9664;</button>
+                        <span class="mono modal-page-info" id="modal-page-info">PAGE 1 / 1</span>
+                        <button id="modal-next-page" type="button" class="btn btn-solid">&#9654;</button>
+                    </div>
+                    <button id="modal-save-btn" type="button" class="btn btn-solid">
+                        <span class="btn-icon">&#11014;</span> Luu .docx
+                    </button>
+                    <div class="cta-divider"></div>
+                    <button id="modal-close-btn" type="button" class="modal-close">&#10005;</button>
+                </div>
+            </div>
+
+            <div class="modal-body">
+                <div class="modal-pane modal-pane-left">
+                    <div class="modal-pane-title mono">Tai lieu goc</div>
+                    <div class="modal-canvas-wrapper">
+                        <canvas id="modal-canvas"></canvas>
+                    </div>
+                </div>
+                <div class="modal-pane modal-pane-right">
+                    <div class="modal-pane-title mono">Van ban trich xuat &middot; co the chinh sua</div>
+                    <div id="modal-text-list"></div>
+                </div>
+            </div>
+
+            <div class="modal-footer mono">
+                <div class="modal-shortcuts">
+                    <span>&larr; &rarr;  TRANG</span>
+                    <span>&#8984;C  SAO CHEP</span>
+                    <span>ESC  DONG</span>
+                </div>
+                <div id="modal-footer-info">&mdash;</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast notification -->
+    <div id="toast" class="toast hidden"></div>
+
+    <script src="state.js"></script>
+    <script src="preview.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

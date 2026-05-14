@@ -1,0 +1,54 @@
+{
+  "name": "chatbox-ocr-noibo",
+  "version": "0.1.0",
+  "description": "Vietnamese OCR + ChatBox for document Q&A",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:sidecar": "venv\\Scripts\\pyinstaller sidecar.spec --distpath dist --workpath build_tmp --noconfirm",
+    "build": "npm run build:sidecar && electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.chatboxocr.app",
+    "productName": "ChatBoxOCR",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**/*",
+      "frontend/**/*",
+      "monitor/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "dist/sidecar",
+        "to": "sidecar"
+      },
+      {
+        "from": "models",
+        "to": "sidecar/models"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "installerIcon": null,
+      "uninstallerIcon": null
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.productivity"
+    }
+  }
+}
