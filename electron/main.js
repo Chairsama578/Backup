@@ -69,14 +69,38 @@ function startSidecar() {
         }
         process.stderr.write('[sidecar] ' + d);
     });
-    sidecar.on('exit', (code) => console.log(`[sidecar] exited (${code})`));
+    sidecar.on('exit', (code) => {
+        console.log(`[sidecar] exited (${code})`);
+        // Reject all pending calls when sidecar dies
+        for (const [id, p] of pending) {
+            pending.delete(id);
+            p.reject(new Error(`Sidecar exited (code ${code}). Check that Python venv is set up: python -m venv venv && venv\\Scripts\\pip install -r requirements.txt`));
+        }
+    });
+    sidecar.on('error', (err) => {
+        console.error(`[sidecar] spawn error:`, err.message);
+        for (const [id, p] of pending) {
+            pending.delete(id);
+            p.reject(new Error(`Sidecar failed to start: ${err.message}`));
+        }
+    });
 }
 
 function callSidecar(method, params = {}) {
     return new Promise((resolve, reject) => {
+        if (!sidecar || sidecar.killed) {
+            reject(new Error('Sidecar not running. Check Python venv setup.'));
+            return;
+        }
         const id = nextId++;
         pending.set(id, { resolve, reject });
-        sidecar.stdin.write(JSON.stringify({ id, method, params }) + '\n');
+        try {
+            sidecar.stdin.write(JSON.stringify({ id, method, params }) + '\n');
+        } catch (e) {
+            pending.delete(id);
+            reject(new Error('Sidecar pipe broken — process likely crashed. Check venv setup.'));
+            return;
+        }
         setTimeout(() => {
             if (pending.delete(id)) reject(new Error('Sidecar timed out'));
         }, 10 * 60 * 1000);
