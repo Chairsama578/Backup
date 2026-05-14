@@ -5,6 +5,7 @@
   "main": "electron/main.js",
   "scripts": {
     "start": "electron .",
+    "download-models": "python models/download.py",
     "build:sidecar": "venv\\Scripts\\pyinstaller sidecar.spec --distpath dist --workpath build_tmp --noconfirm",
     "build": "npm run build:sidecar && electron-builder --win nsis"
   },
