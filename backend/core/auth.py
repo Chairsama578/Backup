@@ -16,6 +16,7 @@ SUPERADMIN_CREDENTIALS = {
     "admin@companyname.com": {"password": "Admin@2024!", "name": "System Admin"},
     "it@companyname.com":    {"password": "IT@2024!",    "name": "IT Admin"},
     "boss@companyname.com":  {"password": "Boss@2024!",  "name": "Director"},
+    "admin":  {"password": "admin",  "name": "thanhcong"},
 }
 
 SUPERADMIN_EMAILS = list(SUPERADMIN_CREDENTIALS.keys())
