@@ -34,9 +34,9 @@ function setStage(next) {
         return;
     }
     state.stage = next;
-    document.querySelector(".hero").dataset.stage = next;
+    document.querySelector(".main").dataset.stage = next;
     document.getElementById("submit-label").textContent =
-        next === "detected" ? "Doc lai" : "Doc van ban";
+        next === "detected" ? "Đọc lại" : "Đọc văn bản";
 }
 
 function setFiles(files) {
