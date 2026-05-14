@@ -9,4 +9,5 @@ build/
 build_tmp/
 release/
 models/*.onnx
+users.db
 .DS_Store
