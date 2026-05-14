@@ -10,9 +10,8 @@ from backend.ocr_engine import load_models, ocr_file
 from backend.core.db import Database
 from backend.core.auth import AuthManager, DEPARTMENTS
 from backend.core.parser import DocumentParser
-from backend.core.rag import RAGManager
-from backend.core.chat import ChatManager
-from backend.core.models import get_llm, get_embeddings
+# Lazy imports: RAGManager, ChatManager, models require langchain/chromadb
+# which may not be installed. They're loaded on first chat() call.
 
 ALLOWED_EXTS = {'.pdf', '.png', '.jpg', '.jpeg'}
 
@@ -24,12 +23,14 @@ class Api:
         self._layout     = None
         self._recognizer = None
 
-        # Their services (always-on, lightweight until used)
+        # Always-on services (no heavy deps)
         self.db = Database()
         self.auth = AuthManager()
         self.parser = DocumentParser()
-        self.rag = RAGManager()
-        self.chat_manager = ChatManager()
+
+        # Chat/RAG — lazy-loaded on first chat() call
+        self._rag = None
+        self._chat_manager = None
 
     # ── Lazy OCR model loading ───────────────────────────────────────────────
 
@@ -109,6 +110,14 @@ class Api:
 
     # ── Chat ────────────────────────────────────────────────────────────────
 
+    def _ensure_chat(self):
+        """Lazy-load chat/RAG modules (need langchain + chromadb + ollama)."""
+        if self._chat_manager is None:
+            from backend.core.rag import RAGManager
+            from backend.core.chat import ChatManager
+            self._rag = RAGManager()
+            self._chat_manager = ChatManager()
+
     def chat(self,
              messages: List[Dict],
              context: Optional[str] = None,
@@ -116,14 +125,16 @@ class Api:
              temperature: float = 0.3) -> Dict:
         """Streaming chat via PROGRESS protocol on stderr, returns final reply."""
         try:
+            self._ensure_chat()
             # Prime embeddings for RAG mode
             if "RAG" in mode and context:
-                self.rag.set_embeddings(get_embeddings())
+                from backend.core.models import get_embeddings
+                self._rag.set_embeddings(get_embeddings())
 
             # Collect streamed tokens, relay via PROGRESS
             import sys
             full_text = ""
-            for chunk in self.chat_manager.stream_chat(
+            for chunk in self._chat_manager.stream_chat(
                 messages=messages, context=context, mode=mode,
                 temperature=temperature
             ):
