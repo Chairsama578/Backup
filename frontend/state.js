@@ -45,6 +45,9 @@ function setFiles(files) {
     state.currentFile = files[0];
     _updateFilePill();
     setStage("uploaded");
+    // Reset left pane label
+    var label = document.getElementById("pane-left-label-text");
+    if (label) label.textContent = "TÀI LIỆU GỐC";
 }
 
 function setCurrentFile(file) {

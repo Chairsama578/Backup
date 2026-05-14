@@ -461,6 +461,7 @@ function _renderHistory() {
                 "LỊCH SỬ · " + entry.paraCount + " ĐOẠN · " + entry.pageCount + " TRANG · " + entry.name.toUpperCase();
             _updateDocHeader(entry.name, entry.pageCount, entry.paraCount);
             setStage("detected");
+            document.getElementById("pane-left-label-text").textContent = "VĂN BẢN TRÍCH XUẤT";
             _feedDocumentToChat(text, entry.name);
         });
 
@@ -709,6 +710,7 @@ _form.addEventListener("submit", async (e) => {
         _detMeta.textContent = meta;
         _updateDocHeader(queue[queue.length - 1].name, state.pages.length, totalPars);
         setStage("detected");
+        document.getElementById("pane-left-label-text").textContent = "VĂN BẢN TRÍCH XUẤT";
         _renderFolderFiles();
         _feedDocumentToChat(lastData.text || "", queue[queue.length - 1].name);
     }

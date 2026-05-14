@@ -531,6 +531,7 @@ html, body {
     padding: var(--pane-pad);
     display: flex;
     flex-direction: column;
+    justify-content: safe center;
     gap: 16px;
 }
 .pane-body::-webkit-scrollbar { width: 6px; }
@@ -591,11 +592,43 @@ html, body {
     border-style: solid;
     border-color: var(--navy-700);
     background: rgba(255,255,255,0.02);
+    flex-shrink: 0;
 }
 .main[data-stage="uploaded"] .dropzone-idle,
 .main[data-stage="detected"] .dropzone-idle  { display: none; }
 .main[data-stage="uploaded"] .dropzone-uploaded,
 .main[data-stage="detected"] .dropzone-uploaded { display: flex; }
+
+/* Detected state: left pane takes full width, right pane hides */
+.main[data-stage="detected"] .scan-view {
+    grid-template-columns: 1fr;
+}
+.main[data-stage="detected"] #pane-right {
+    display: none;
+}
+.main[data-stage="detected"] #pane-left-body {
+    justify-content: flex-start;
+}
+
+/* Result section visible only in detected state, fills remaining space */
+#result-section { display: none; flex: 1; overflow: hidden; }
+.main[data-stage="detected"] #result-section { display: flex; flex-direction: column; }
+
+#result-text {
+    flex: 1;
+    background: var(--navy-850);
+    padding: var(--pane-pad) calc(var(--pane-pad) + 8px);
+    color: var(--ink-200);
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.65;
+    overflow-y: auto;
+    border-radius: 2px;
+}
+#result-text::-webkit-scrollbar { width: 6px; }
+#result-text::-webkit-scrollbar-thumb { background: var(--navy-800); border-radius: 3px; }
 
 /* Status (errors) */
 .status {
@@ -628,26 +661,7 @@ html, body {
     text-align: center;
     padding: 40px 28px;
 }
-
-.result-section { display: none; flex: 1; overflow: hidden; }
 .main[data-stage="detected"] .detected-empty { display: none; }
-.main[data-stage="detected"] .result-section { display: flex; flex-direction: column; }
-
-#result-text {
-    flex: 1;
-    background: var(--navy-850);
-    padding: var(--pane-pad) calc(var(--pane-pad) + 8px);
-    color: var(--ink-200);
-    white-space: pre-wrap;
-    word-wrap: break-word;
-    font-family: inherit;
-    font-size: 13px;
-    line-height: 1.65;
-    overflow-y: auto;
-    height: 100%;
-}
-#result-text::-webkit-scrollbar { width: 6px; }
-#result-text::-webkit-scrollbar-thumb { background: var(--navy-800); border-radius: 3px; }
 
 /* Progress box */
 .progress-box {

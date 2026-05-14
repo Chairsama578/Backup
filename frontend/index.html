@@ -144,13 +144,13 @@
         <!-- ── SCAN VIEW: split pane ── -->
         <div class="scan-view" id="scan-view">
 
-            <!-- Left pane: file / dropzone / progress -->
+            <!-- Left pane: dropzone → file pill → result text -->
             <div class="pane pane-left">
-                <div class="pane-label mono">
-                    <span>TÀI LIỆU GỐC</span>
+                <div class="pane-label mono" id="pane-left-label">
+                    <span id="pane-left-label-text">TÀI LIỆU GỐC</span>
                     <span id="pane-page-info" class="pane-label-right"></span>
                 </div>
-                <div class="pane-body">
+                <div class="pane-body" id="pane-left-body">
                     <div class="dropzone" id="drop-zone">
                         <div class="dropzone-idle">
                             <div class="dropzone-icon">⬆</div>
@@ -198,22 +198,24 @@
                     </div>
 
                     <div class="detection-meta mono" id="detection-meta"></div>
+
+                    <!-- Extracted text (visible after scan) -->
+                    <section id="result-section" class="result-section">
+                        <pre id="result-text"></pre>
+                    </section>
                 </div>
             </div>
 
-            <!-- Right pane: detected text -->
-            <div class="pane pane-right">
+            <!-- Right pane: only visible before scan -->
+            <div class="pane pane-right" id="pane-right">
                 <div class="pane-label mono">
                     <span>VĂN BẢN TRÍCH XUẤT · CÓ THỂ CHỈNH SỬA</span>
                     <span class="pane-accuracy" id="pane-accuracy"></span>
                 </div>
-                <div class="pane-body pane-detected">
+                <div class="pane-body pane-detected" id="pane-right-body">
                     <div class="detected-empty" id="detected-empty">
                         Văn bản nhận dạng sẽ xuất hiện ở đây sau khi quét.
                     </div>
-                    <section id="result-section" class="result-section">
-                        <pre id="result-text"></pre>
-                    </section>
                 </div>
             </div>
         </div>
