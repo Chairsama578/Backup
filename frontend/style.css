@@ -531,6 +531,7 @@ html, body {
     padding: var(--pane-pad);
     display: flex;
     flex-direction: column;
+    justify-content: safe center;
     gap: 16px;
 }
 .pane-body::-webkit-scrollbar { width: 6px; }
