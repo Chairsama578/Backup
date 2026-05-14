@@ -1,4 +1,4 @@
-// app.js — event wiring, drag-drop, form submit, action buttons, chat.
+// app.js — event wiring, OCR, chat, auth, conversations.
 
 const _form        = document.getElementById("upload-form");
 const _dropZone    = document.getElementById("drop-zone");
@@ -22,21 +22,40 @@ const _chatMessages  = document.getElementById("chat-messages");
 const _chatInput     = document.getElementById("chat-input");
 const _chatSendBtn   = document.getElementById("chat-send-btn");
 const _chatEmpty     = document.getElementById("chat-empty");
-const _tabHistory    = document.getElementById("tab-history");
-const _tabChat       = document.getElementById("tab-chat");
-const _historyPanel  = document.getElementById("history-panel-content");
-const _chatPanel     = document.getElementById("chat-panel-content");
 
-const HISTORY_KEY = "vietaireader_history";
+// Tab elements
+const _tabHistory       = document.getElementById("tab-history");
+const _tabChat          = document.getElementById("tab-chat");
+const _tabConversations = document.getElementById("tab-conversations");
+const _historyPanel     = document.getElementById("history-panel-content");
+const _chatPanel        = document.getElementById("chat-panel-content");
+const _convPanel        = document.getElementById("conversations-panel-content");
+
+// Conversation elements
+const _convList  = document.getElementById("conv-list");
+const _convEmpty = document.getElementById("conv-empty");
+const _convNewBtn = document.getElementById("conv-new-btn");
+
+// Login elements
+const _loginOverlay = document.getElementById("login-overlay");
+const _loginForm    = document.getElementById("login-form");
+const _loginError   = document.getElementById("login-error");
+const _loginEmail   = document.getElementById("login-email");
+const _loginPassword = document.getElementById("login-password");
+const _userInfo     = document.getElementById("user-info");
+const _userName     = document.getElementById("user-name");
+const _logoutBtn    = document.getElementById("logout-btn");
+
+const HISTORY_KEY = "chatboxocr_history";
 const HISTORY_MAX = 20;
-const FOLDER_KEY = "vietaireader_folder";
+const FOLDER_KEY = "chatboxocr_folder";
 
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function _hideStatus() { _status.classList.add("hidden"); }
 function _showError(msg) {
-    _statusText.textContent = `Loi: ${msg}`;
+    _statusText.textContent = "Loi: " + msg;
     _status.classList.remove("hidden");
 }
 
@@ -55,26 +74,68 @@ function _fullText() {
 }
 
 
-// ── Tab switching (History | Chat) ────────────────────────────────────────────
+// ── Auth ─────────────────────────────────────────────────────────────────────
+
+_loginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    _loginError.classList.add("hidden");
+
+    try {
+        const result = await window.electronAPI.callApi("login", {
+            email: _loginEmail.value.trim(),
+            password: _loginPassword.value
+        });
+        if (result.success) {
+            login(_loginEmail.value.trim(), result.user);
+            _loginOverlay.classList.add("hidden");
+            _userInfo.classList.remove("hidden");
+            _userName.textContent = result.user.name;
+            _loadConversations();
+        } else {
+            _loginError.textContent = result.message || "Dang nhap that bai";
+            _loginError.classList.remove("hidden");
+        }
+    } catch (err) {
+        _loginError.textContent = "Loi ket noi: " + (err.message || String(err));
+        _loginError.classList.remove("hidden");
+    }
+});
+
+_logoutBtn.addEventListener("click", () => {
+    logout();
+    _loginOverlay.classList.remove("hidden");
+    _userInfo.classList.add("hidden");
+    _loginPassword.value = "";
+});
+
+
+// ── Tab switching ────────────────────────────────────────────────────────────
 
 function _switchTab(tab) {
     state.activeTab = tab;
     _tabHistory.classList.toggle("active", tab === "history");
     _tabChat.classList.toggle("active", tab === "chat");
+    _tabConversations.classList.toggle("active", tab === "conversations");
     _historyPanel.classList.toggle("hidden", tab !== "history");
     _chatPanel.classList.toggle("hidden", tab !== "chat");
+    _convPanel.classList.toggle("hidden", tab !== "conversations");
 }
 
 _tabHistory.addEventListener("click", () => _switchTab("history"));
 _tabChat.addEventListener("click", () => _switchTab("chat"));
+_tabConversations.addEventListener("click", () => { _switchTab("conversations"); _loadConversations(); });
 
 
 // ── Chat ─────────────────────────────────────────────────────────────────────
-//
-// After OCR completes, the document text is sent to the Python chatbot via
-// chat_set_document().  User messages are sent via chat().
-// The chatbot team implements the Python side — see chatbot/interface.py.
-// ──────────────────────────────────────────────────────────────────────────────
+
+// Mode buttons
+document.querySelectorAll(".chat-mode-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+        document.querySelectorAll(".chat-mode-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.chatMode = btn.dataset.mode;
+    });
+});
 
 function _renderChatMessages() {
     _chatMessages.innerHTML = "";
@@ -82,7 +143,9 @@ function _renderChatMessages() {
 
     state.chatMessages.forEach((msg) => {
         const el = document.createElement("div");
-        el.className = "chat-message " + (msg.role === "user" ? "chat-user" : "chat-bot");
+        const cls = msg.role === "user" ? "chat-user" :
+                    msg.role === "system" ? "chat-system" : "chat-bot";
+        el.className = "chat-message " + cls;
         el.textContent = msg.text;
         _chatMessages.appendChild(el);
     });
@@ -97,23 +160,43 @@ async function _sendChatMessage() {
     _renderChatMessages();
     _chatInput.value = "";
 
+    // Build messages array for API
+    const messages = state.chatMessages
+        .filter(m => m.role !== "system")
+        .map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.text }));
+
+    const context = fullDocumentText() || "";
+
     try {
-        const result = await window.electronAPI.chat(text);
+        const result = await window.electronAPI.chat(messages, context, state.chatMode);
         if (result.error) {
-            addChatMessage("bot", `Loi: ${result.error}`);
-        } else {
+            addChatMessage("bot", "Loi: " + result.error);
+        } else if (result.reply) {
             addChatMessage("bot", result.reply);
         }
+
+        // Save message to conversation if one is active
+        if (state.conversationId) {
+            await window.electronAPI.callApi("add_message", {
+                conv_id: state.conversationId, role: "user", content: text
+            });
+            if (result.reply) {
+                await window.electronAPI.callApi("add_message", {
+                    conv_id: state.conversationId, role: "assistant", content: result.reply
+                });
+            }
+        }
     } catch (err) {
-        addChatMessage("bot", `Loi: ${err.message || String(err)}`);
+        addChatMessage("bot", "Loi: " + (err.message || String(err)));
     }
     _renderChatMessages();
 }
 
 function _feedDocumentToChat(text) {
-    clearChat();
-    window.electronAPI.chatSetDocument(text).catch(() => {});
-    addChatMessage("bot", "Toi da san sang tra loi cau hoi ve tai lieu nay.");
+    state.chatMessages = [];
+    if (text) {
+        addChatMessage("system", "Tai lieu da san sang. Hoi bat ky dieu gi ve noi dung.");
+    }
     _renderChatMessages();
 }
 
@@ -122,6 +205,127 @@ _chatInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         _sendChatMessage();
+    }
+});
+
+// Chat token streaming (from stderr PROGRESS)
+window.electronAPI.onChatToken((msg) => {
+    if (msg.done) return;
+    // Append token to last bot message or create new one
+    const last = state.chatMessages[state.chatMessages.length - 1];
+    if (last && last.role === "bot_streaming") {
+        last.text += msg.token;
+    } else {
+        addChatMessage("bot_streaming", msg.token);
+    }
+    _renderChatMessages();
+    // Convert streaming to final when done
+    // (streaming integration TBD — for now we use the full reply from chat())
+});
+
+// HACK: convert bot_streaming to bot when done
+// The streaming integration will be polished when the PROGRESS protocol is fully wired
+setInterval(() => {
+    let changed = false;
+    state.chatMessages.forEach(m => {
+        if (m.role === "bot_streaming") {
+            m.role = "bot";
+            changed = true;
+        }
+    });
+    if (changed) _renderChatMessages();
+}, 500);
+
+
+// ── Conversations ──────────────────────────────────────────────────────────
+
+async function _loadConversations() {
+    if (!state.user) return;
+    try {
+        const result = await window.electronAPI.callApi("get_conversations", {
+            user_email: state.user.email
+        });
+        state.conversations = result || [];
+    } catch {
+        state.conversations = [];
+    }
+    _renderConversations();
+}
+
+function _renderConversations() {
+    _convList.innerHTML = "";
+    _convEmpty.classList.toggle("hidden", state.conversations.length > 0);
+
+    state.conversations.forEach((conv) => {
+        const el = document.createElement("div");
+        el.className = "conv-entry";
+        if (conv.id === state.conversationId) el.classList.add("active");
+
+        const title = conv.title || "Doan chat " + conv.id;
+        const date = conv.updated_at ? new Date(conv.updated_at).toLocaleDateString("vi-VN") : "";
+
+        el.innerHTML = `
+            <div class="conv-entry-title">${title}</div>
+            <div class="conv-entry-meta">
+                <span>${conv.mode || ""}</span>
+                <span>${date}</span>
+            </div>
+            <button class="conv-entry-delete" title="Xoa">x</button>`;
+
+        el.addEventListener("click", async (e) => {
+            if (e.target.classList.contains("conv-entry-delete")) {
+                e.stopPropagation();
+                await window.electronAPI.callApi("delete_conversation", { conv_id: conv.id });
+                if (state.conversationId === conv.id) {
+                    state.conversationId = null;
+                    clearChat();
+                    _renderChatMessages();
+                }
+                _loadConversations();
+                return;
+            }
+
+            // Load conversation
+            setConversationId(conv.id);
+            state.chatMessages = [];
+            try {
+                const msgs = await window.electronAPI.callApi("get_conversation_messages", {
+                    conv_id: conv.id
+                });
+                if (msgs) {
+                    msgs.forEach(m => addChatMessage(m.role, m.content));
+                }
+            } catch {}
+            _renderChatMessages();
+            _switchTab("chat");
+            _renderConversations();
+        });
+
+        _convList.appendChild(el);
+    });
+}
+
+_convNewBtn.addEventListener("click", async () => {
+    if (!state.user) return;
+    const title = "Doan chat " + new Date().toLocaleString("vi-VN");
+    try {
+        const result = await window.electronAPI.callApi("create_conversation", {
+            user_email: state.user.email,
+            department: state.user.department || "",
+            title: title,
+            files_used: state.currentFile ? [state.currentFile.name] : [],
+            mode: state.chatMode
+        });
+        if (result && typeof result === "number") {
+            setConversationId(result);
+            clearChat();
+            _renderChatMessages();
+            _switchTab("chat");
+            _loadConversations();
+            _showToast("Da tao doan chat moi");
+        }
+    } catch (err) {
+        _showToast("Loi tao doan chat: " + (err.message || String(err)));
     }
 });
 
@@ -199,7 +403,7 @@ function _renderHistory() {
                 .join("\n\n--- Trang moi ---\n\n");
             _resultText.textContent = text || "(Khong tim thay van ban)";
             _detMeta.textContent =
-                `LICH SU · ${entry.paraCount} DOAN · ${entry.pageCount} TRANG · ${entry.name.toUpperCase()}`;
+                "LICH SU · " + entry.paraCount + " DOAN · " + entry.pageCount + " TRANG · " + entry.name.toUpperCase();
             setStage("detected");
             _feedDocumentToChat(text);
         });
@@ -374,7 +578,7 @@ function _updateQueueLabel() {
     const q = state.fileQueue;
     if (q.length > 1) {
         document.getElementById("submit-label").textContent =
-            `Dang doc... (${state.queueIndex + 1}/${q.length})`;
+            "Dang doc... (" + (state.queueIndex + 1) + "/" + q.length + ")";
     } else {
         document.getElementById("submit-label").textContent = "Dang doc...";
     }
@@ -403,24 +607,33 @@ _form.addEventListener("submit", async (e) => {
             lastData = await window.electronAPI.ocr(queue[i].path);
             if (lastData.error) throw new Error(lastData.error);
             _addToHistory(queue[i].name, lastData.pages);
+
+            // Save file to DB if logged in
+            if (state.loggedIn && state.user) {
+                window.electronAPI.callApi("save_uploaded_file", {
+                    user_email: state.user.email,
+                    department: state.user.department || "",
+                    filename: queue[i].name,
+                    parsed_text: lastData.text || "",
+                    file_size_kb: (queue[i].size || 0) / 1024,
+                    conversation_id: state.conversationId
+                }).catch(() => {});
+            }
         } catch (err) {
-            _showError(`${queue[i].name}: ${err.message || String(err)}`);
+            _showError(queue[i].name + ": " + (err.message || String(err)));
         }
     }
 
-    // Show last successfully processed file
     if (lastData && !lastData.error) {
         setPages(lastData.pages);
         _resultText.textContent = lastData.text || "(Khong tim thay van ban)";
         const totalPars = state.pages.reduce((n, p) => n + p.paragraphs.length, 0);
         _detMeta.textContent =
-            `DA DOC · ${totalPars} DOAN · ${state.pages.length} TRANG · ${queue.length} TEP`;
+            "DA DOC · " + totalPars + " DOAN · " + state.pages.length + " TRANG · " + queue.length + " TEP";
         setStage("detected");
         _renderFolderFiles();
         _resultSection.scrollIntoView({ behavior: "smooth", block: "center" });
-
-        // Feed OCR text to chatbot so it's ready for questions
-        _feedDocumentToChat(lastData.text);
+        _feedDocumentToChat(lastData.text || "");
     }
 
     _submitBtn.disabled = false;
@@ -450,6 +663,10 @@ setStage("idle");
 _renderHistory();
 window.electronAPI.onOcrProgress((stage) => _setProgress(stage));
 document.getElementById("history-search").addEventListener("input", () => _renderHistory());
+
+// Start with login overlay visible, main UI ready behind it
+_loginOverlay.classList.remove("hidden");
+_userInfo.classList.add("hidden");
 
 (async () => {
     const lastDir = localStorage.getItem(FOLDER_KEY);

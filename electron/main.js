@@ -48,10 +48,22 @@ function startSidecar() {
 
     sidecar.stderr.on('data', (d) => {
         const str = d.toString();
+        // OCR progress: "PROGRESS:detect"
         if (str.startsWith('PROGRESS:')) {
-            const stage = str.slice(9).trim();
+            const payload = str.slice(9).trim();
+            // Chat streaming: JSON after "PROGRESS:" prefix
+            try {
+                const msg = JSON.parse(payload);
+                if (msg.type === 'PROGRESS' && msg.stage === 'chat_token') {
+                    if (mainWindow && !mainWindow.isDestroyed()) {
+                        mainWindow.webContents.send('chat-token', msg);
+                    }
+                    return;
+                }
+            } catch {}
+            // OCR stage update: simple string
             if (mainWindow && !mainWindow.isDestroyed()) {
-                mainWindow.webContents.send('ocr-progress', stage);
+                mainWindow.webContents.send('ocr-progress', payload);
             }
             return;
         }
@@ -140,6 +152,17 @@ ipcMain.handle('refresh-folder', async (_e, dirPath) => {
     return { dir: dirPath, files };
 });
 
+// ── Generic API bridge ────────────────────────────────────────────────────────
+//
+// callApi(method, params) → JSON-RPC to sidecar.
+// Any method added to backend/api.py is instantly callable from the frontend
+// without Electron changes.
+// ──────────────────────────────────────────────────────────────────────────────
+
+ipcMain.handle('call-api', (_e, method, params) =>
+    callSidecar(method, params || {})
+);
+
 // ── OCR ───────────────────────────────────────────────────────────────────────
 
 ipcMain.handle('ocr', (_e, filePath) =>
@@ -155,18 +178,10 @@ ipcMain.handle('export-docx', async (_e, pagesJson) => {
     return callSidecar('export_docx', { pages_json: pagesJson, save_path: filePath });
 });
 
-// ── Chatbot ───────────────────────────────────────────────────────────────────
-//
-// These two IPC handlers connect the frontend chat UI to the Python chatbot.
-// The chatbot team does NOT need to touch these — just implement the Python side.
-// ──────────────────────────────────────────────────────────────────────────────
+// ── Chat (with streaming) ─────────────────────────────────────────────────────
 
-ipcMain.handle('chat-set-document', (_e, text) =>
-    callSidecar('chat_set_document', { text })
-);
-
-ipcMain.handle('chat', (_e, message) =>
-    callSidecar('chat', { message })
+ipcMain.handle('chat', (_e, messages, context, mode) =>
+    callSidecar('chat', { messages, context, mode })
 );
 
 // ── Monitor window ────────────────────────────────────────────────────────────

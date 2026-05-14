@@ -16,7 +16,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
         ipcRenderer.on('ocr-progress', (_event, stage) => callback(stage));
     },
 
-    // Chatbot
-    chatSetDocument: (text)     => ipcRenderer.invoke('chat-set-document', text),
-    chat:           (message)   => ipcRenderer.invoke('chat', message),
+    // Generic API — calls any method in backend/api.py
+    callApi: (method, params) => ipcRenderer.invoke('call-api', method, params || {}),
+
+    // Chat (with streaming)
+    chat: (messages, context, mode) => ipcRenderer.invoke('chat', messages, context, mode),
+    onChatToken: (callback) => {
+        ipcRenderer.on('chat-token', (_event, msg) => callback(msg));
+    },
 });

@@ -13,16 +13,6 @@ from backend.api import Api
 def main():
     api = Api()
 
-    # ── Chatbot injection ──────────────────────────────────────────────────
-    # The chatbot team replaces StubChatbot with their real implementation.
-    # Everything else (IPC, UI, routing) works without changes.
-    try:
-        from chatbot.stub import StubChatbot
-        api.set_chatbot(StubChatbot())
-    except ImportError:
-        pass  # chatbot module not yet implemented — chat() returns stub reply
-    # ────────────────────────────────────────────────────────────────────────
-
     for raw in sys.stdin:
         raw = raw.strip()
         if not raw:

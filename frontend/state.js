@@ -7,6 +7,7 @@ const VALID_TRANSITIONS = {
 };
 
 const state = {
+    // OCR
     stage:       "idle",
     pages:       [],
     currentFile: null,   // { path, name, size }
@@ -14,9 +15,16 @@ const state = {
     fileQueue:   [],     // [{ path, name, size }, ...]
     queueIndex:  0,
 
+    // Auth
+    user:        null,   // { username, email, name, level, department }
+    loggedIn:    false,
+
     // Chat
-    chatMessages: [],    // [{ role: 'user'|'bot', text: '...' }]
-    activeTab:    'history',  // 'history' | 'chat'
+    chatMessages: [],    // [{ role: 'user'|'bot'|'system', text: '...' }]
+    activeTab:    'history',  // 'history' | 'chat' | 'conversations'
+    conversationId: null,     // current conversation ID
+    conversations: [],        // [{ id, title, files_used, mode, updated_at }, ...]
+    chatMode:     'RAG',      // 'RAG' | 'Full Doc' | 'Small Talk'
 };
 
 function setStage(next) {
@@ -64,7 +72,23 @@ function _formatSize(bytes) {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-// ── Chat state ────────────────────────────────────────────────────────────
+// ── Auth ──────────────────────────────────────────────────────────────────
+
+function login(email, user) {
+    state.user = user;
+    state.loggedIn = true;
+    state.user.email = email;
+}
+
+function logout() {
+    state.user = null;
+    state.loggedIn = false;
+    state.chatMessages = [];
+    state.conversationId = null;
+    state.conversations = [];
+}
+
+// ── Chat ──────────────────────────────────────────────────────────────────
 
 function addChatMessage(role, text) {
     state.chatMessages.push({ role, text });
@@ -72,10 +96,15 @@ function addChatMessage(role, text) {
 
 function clearChat() {
     state.chatMessages = [];
+    state.conversationId = null;
 }
 
 function fullDocumentText() {
     return state.pages
         .map((page) => page.paragraphs.map((p) => p.text).join("\n"))
         .join("\n\n--- Trang moi ---\n\n");
+}
+
+function setConversationId(id) {
+    state.conversationId = id;
 }

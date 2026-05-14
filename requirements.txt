@@ -18,5 +18,19 @@ python-docx==1.2.0
 huggingface-hub>=0.20.0
 certifi
 
+# Chat + RAG (Ollama via LangChain)
+langchain-ollama
+langchain-core
+langchain-text-splitters
+langchain-community
+chromadb
+bcrypt
+
+# Office document parsing
+openpyxl
+pandas
+python-pptx
+easyocr
+
 # Packaging (sidecar only)
 pyinstaller==6.20.0
