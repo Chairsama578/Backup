@@ -2,7 +2,20 @@
 
 import sys
 import os
+import io
 import json
+import builtins
+
+# Force UTF-8 on Windows — Vietnamese characters break cp1252
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
+sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8', errors='replace')
+
+# Redirect print() to stderr so it doesn't corrupt the JSON-RPC stdout stream
+builtins._original_print = builtins.print
+def _print_stderr(*args, **kwargs):
+    kwargs.setdefault('file', sys.stderr)
+    builtins._original_print(*args, **kwargs)
+builtins.print = _print_stderr
 
 if not getattr(sys, 'frozen', False):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
