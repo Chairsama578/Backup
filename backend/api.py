@@ -8,10 +8,8 @@ from docx import Document
 
 from backend.ocr_engine import load_models, ocr_file
 from backend.core.db import Database
-from backend.core.auth import AuthManager, DEPARTMENTS
+from backend.core.auth import AuthManager, DEPARTMENTS, SUPERADMIN_CREDENTIALS
 from backend.core.parser import DocumentParser
-# Lazy imports: RAGManager, ChatManager, models require langchain/chromadb
-# which may not be installed. They're loaded on first chat() call.
 
 ALLOWED_EXTS = {'.pdf', '.png', '.jpg', '.jpeg'}
 
@@ -32,6 +30,9 @@ class Api:
         self._rag = None
         self._chat_manager = None
 
+        # RAG cache: only rebuild vectorstore when context changes
+        self._last_rag_context_hash: Optional[int] = None
+
     # ── Lazy OCR model loading ───────────────────────────────────────────────
 
     def _ensure_models(self):
@@ -50,7 +51,7 @@ class Api:
         except Exception as e:
             return {'error': str(e)}
 
-    # ── Office document parser (theirs — DOCX, XLSX, PPTX, CSV) ─────────────
+    # ── Office document parser ──────────────────────────────────────────────
 
     def parse_document(self, file_path: str, filename: str) -> dict:
         try:
@@ -108,10 +109,55 @@ class Api:
     def get_file_text(self, file_id: int, user_email: str) -> Optional[str]:
         return self.db.file_get_text(file_id, user_email)
 
+    def delete_file(self, file_id: int, user_email: str) -> Dict:
+        """Xoa mot file da upload."""
+        self.db.file_delete(file_id, user_email)
+        return {"success": True}
+
+    def delete_all_files(self, user_email: str) -> Dict:
+        """Xoa tat ca file cua user."""
+        self.db.file_delete_all(user_email)
+        return {"success": True}
+
+    # ── User management ─────────────────────────────────────────────────────
+
+    def list_users(self) -> List[Dict]:
+        return self.db.user_list_all()
+
+    def create_user(self, username: str, email: str, password: str,
+                    name: str = "", level: str = "user",
+                    department: str = "", created_by: str = "") -> Dict:
+        try:
+            self.db.create_user(
+                username=username, email=email, password=password,
+                name=name, level=level, department=department,
+                created_by=created_by)
+            return {"success": True, "message": f"Da tao user {username}"}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    def update_user(self, email: str, **kwargs) -> Dict:
+        """Cap nhat user. Ho tro: name, level, department, password."""
+        try:
+            self.db.user_update(email, **kwargs)
+            return {"success": True, "message": f"Da cap nhat user {email}"}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    def delete_user(self, email: str) -> Dict:
+        """Xoa user (khong xoa superadmin)."""
+        if email in SUPERADMIN_CREDENTIALS:
+            return {"success": False, "error": "Cannot delete superadmin"}
+        try:
+            self.db.delete_user(email)
+            return {"success": True, "message": f"Da xoa user {email}"}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
     # ── Chat ────────────────────────────────────────────────────────────────
 
     def _ensure_chat(self):
-        """Lazy-load chat/RAG modules (need langchain + chromadb + ollama)."""
+        """Lazy-load chat/RAG modules."""
         if self._chat_manager is None:
             from backend.core.rag import RAGManager
             from backend.core.chat import ChatManager
@@ -123,26 +169,63 @@ class Api:
              context: Optional[str] = None,
              mode: str = "RAG",
              temperature: float = 0.3) -> Dict:
-        """Streaming chat via PROGRESS protocol on stderr, returns final reply."""
+        """Chat with optional RAG retrieval.
+
+        - Small Talk: no context, free conversation.
+        - RAG: splits context -> builds Chroma vectorstore -> retrieves top
+          chunks for the query -> passes retrieved context to LLM.
+        - Full Doc: passes entire context to LLM.
+        """
         try:
             self._ensure_chat()
-            # Prime embeddings for RAG mode
-            if "RAG" in mode and context:
+
+            # --- RAG mode: retrieve relevant chunks ---
+            rag_context = None
+            if context and "RAG" in mode:
                 from backend.core.models import get_embeddings
                 self._rag.set_embeddings(get_embeddings())
 
-            # Collect streamed tokens, relay via PROGRESS
+                # Rebuild vectorstore only when context changes
+                ctx_hash = hash(context)
+                if self._last_rag_context_hash != ctx_hash:
+                    from langchain_core.documents import Document
+                    doc = Document(
+                        page_content=context,
+                        metadata={"source": "current_document"}
+                    )
+                    chunks = self._rag.split_docs([doc])
+                    if chunks:
+                        from langchain_community.vectorstores import Chroma
+                        self._rag.reset_vectorstore()
+                        self._rag.vectorstore = Chroma.from_documents(
+                            documents=chunks,
+                            embedding=self._rag.embeddings,
+                        )
+                    self._last_rag_context_hash = ctx_hash
+
+                # Retrieve relevant chunks for the last user message
+                query = messages[-1]["content"] if messages else ""
+                if query and self._rag.vectorstore:
+                    retrieved = self._rag.retrieve(query, k=6)
+                    rag_context = self._rag.build_context(retrieved, max_length=8000)
+                else:
+                    rag_context = context
+
+            # --- Stream via chat manager ---
             import sys
             full_text = ""
+            final_context = rag_context or context
+
             for chunk in self._chat_manager.stream_chat(
-                messages=messages, context=context, mode=mode,
+                messages=messages,
+                context=final_context,
+                mode=mode,
                 temperature=temperature
             ):
                 if chunk.get("error"):
                     return {"reply": "", "error": chunk["error"]}
                 if chunk.get("token"):
                     full_text += chunk["token"]
-                    # Relay token to Electron via stderr PROGRESS
                     sys.stderr.write("PROGRESS:" +
                         json.dumps({"type": "PROGRESS", "stage": "chat_token",
                                     "token": chunk["token"], "done": False},
@@ -182,5 +265,8 @@ class Api:
     def health(self) -> Dict:
         return {
             "status": "ok",
-            "features": ["ocr", "parser", "rag", "chat", "auth", "db"]
+            "features": [
+                "ocr", "parser", "rag", "chat", "auth", "db",
+                "user_mgmt", "file_delete"
+            ]
         }

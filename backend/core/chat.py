@@ -4,8 +4,6 @@ from langchain_ollama import ChatOllama
 import time
 from typing import List, Dict, Generator, Optional
 
-from .models import get_llm as _new_llm
-
 
 class ChatManager:
     """Quản lý logic Chat, Prompts và Streaming response"""
@@ -17,10 +15,22 @@ class ChatManager:
         """Nhận LLM từ bên ngoài (để reuse model)"""
         self.llm = llm
 
-    def _get_llm(self, temperature: float = 0.3):
-        """Lấy hoặc tạo LLM instance."""
+    def get_llm(self, model_name: str, temperature: float = 0.3, num_ctx: int = 4096):
+        """Tạo hoặc lấy LLM"""
         if self.llm is None:
-            self.llm = _new_llm(temperature=temperature)
+            self.llm = ChatOllama(
+                model=model_name,
+                temperature=temperature,
+                num_ctx=num_ctx,
+                repeat_penalty=1.15,
+                repeat_last_n=256,
+                num_predict=2048,
+                stop=[
+                    "Human:", "User:", "Assistant:",
+                    "Câu hỏi:", "Question:",
+                    "<|end|>", "<|eot_id|>",
+                ],
+            )
         return self.llm
 
     # ====================== PROMPTS ======================
@@ -78,14 +88,18 @@ Câu hỏi: {question}"""
         )
 
     # ====================== MAIN STREAMING CHAT ======================
-    def stream_chat(self,
-                    messages: List[Dict],
-                    context: Optional[str] = None,
+    def stream_chat(self, 
+                    messages: List[Dict], 
+                    context: Optional[str] = None, 
                     mode: str = "RAG",
-                    temperature: float = 0.3) -> Generator[Dict, None, None]:
-        """Stream response theo PROGRESS protocol."""
+                    model_name: str = "qwen2.5:3b",
+                    temperature: float = 0.3,
+                    num_ctx: int = 4096) -> Generator[Dict, None, None]:
+        """
+        Stream response theo kiểu PROGRESS để tương thích với Electron Sidecar
+        """
         try:
-            llm = self._get_llm(temperature)
+            llm = self.get_llm(model_name, temperature, num_ctx)
 
             # Xác định prompt phù hợp
             if "Small Talk" in mode or not context:

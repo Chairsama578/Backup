@@ -173,6 +173,15 @@ class Database:
         conn.close()
         return rows
 
+    def conv_delete(self, conv_id: int):
+        """Xoá conversation và tất cả messages liên quan."""
+        conn = self._get_conn()
+        c = conn.cursor()
+        c.execute("DELETE FROM messages WHERE conversation_id = ?", (conv_id,))
+        c.execute("DELETE FROM conversations WHERE id = ?", (conv_id,))
+        conn.commit()
+        conn.close()
+
     # ====================== FILE ======================
     def file_save(self, user_email: str, department: str, filename: str,
                   parsed_text: str, file_size_kb: float, conversation_id=None) -> int:
@@ -220,3 +229,48 @@ class Database:
         row = c.fetchone()
         conn.close()
         return row["parsed_text"] if row else None
+
+    def file_delete(self, file_id: int, user_email: str):
+        """Xoá file đã upload."""
+        conn = self._get_conn()
+        c = conn.cursor()
+        c.execute("DELETE FROM uploaded_files WHERE id = ? AND user_email = ?",
+                  (file_id, user_email))
+        conn.commit()
+        conn.close()
+
+    def file_delete_all(self, user_email: str):
+        """Xoá tất cả file của một user."""
+        conn = self._get_conn()
+        c = conn.cursor()
+        c.execute("DELETE FROM uploaded_files WHERE user_email = ?", (user_email,))
+        conn.commit()
+        conn.close()
+
+    # ====================== USER MANAGEMENT ======================
+
+    def user_list_all(self) -> list:
+        """Lấy danh sách tất cả user (không gồm mật khẩu)."""
+        conn = self._get_conn()
+        c = conn.cursor()
+        c.execute(
+            "SELECT id, username, email, name, level, department, created_by, created_at "
+            "FROM users ORDER BY created_at DESC")
+        rows = [dict(row) for row in c.fetchall()]
+        conn.close()
+        return rows
+
+    def user_update(self, email: str, **kwargs):
+        """Cập nhật thông tin user. kwargs: name, level, department, password (plaintext)."""
+        conn = self._get_conn()
+        c = conn.cursor()
+        allowed = {"name", "level", "department"}
+        for key in kwargs:
+            if key in allowed:
+                c.execute(f"UPDATE users SET {key} = ? WHERE email = ?",
+                          (kwargs[key], email))
+        if "password" in kwargs:
+            c.execute("UPDATE users SET password_hash = ? WHERE email = ?",
+                      (self.hash_password(kwargs["password"]), email))
+        conn.commit()
+        conn.close()
