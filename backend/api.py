@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 from typing import Dict, List, Optional
+import sys
 
 from docx import Document
 
@@ -82,12 +83,24 @@ class Api:
     # ── Auth ────────────────────────────────────────────────────────────────
 
     def login(self, email: str, password: str) -> Dict:
-        user = self.auth.authenticate_user(email, password)
-        if user:
-            return {"success": True, "user": user,
-                    "message": f"Chao mung {user['name']}!"}
-        return {"success": False, "message": "Email hoac mat khau khong dung"}
-
+        """Xác thực người dùng (Superadmin hoặc User từ DB)"""
+        try:
+            user = self.auth.authenticate_user(email, password)
+            
+            if user:
+                return {
+                    "success": True, 
+                    "user": user,
+                    "message": f"Chào mừng {user.get('name', 'User')}!"
+                }
+            else:
+                return {"success": False, "message": "Email hoặc mật khẩu không đúng"}
+                
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            return {"success": False, "message": "Lỗi hệ thống, vui lòng thử lại"}
+        
     def get_departments(self) -> Dict:
         return DEPARTMENTS
 
