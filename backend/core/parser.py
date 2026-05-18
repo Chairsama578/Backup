@@ -173,8 +173,11 @@ class DocumentParser:
                 with open(path, encoding="utf-8", errors="ignore") as f:
                     text = f.read()
 
-            # Special handling for unreadable scanned PDF
+            # Special handling for unreadable scanned PDF — try OCR
             if name_lower.endswith(".pdf") and self._text_is_empty_or_scan(text):
+                ocr_text = self._ocr_pdf_fallback(path, filename)
+                if ocr_text and not self._text_is_empty_or_scan(ocr_text):
+                    return ocr_text
                 return (
                     f"[SCAN_PDF_UNREADABLE] File '{filename}' là PDF scan (ảnh) "
                     f"nhưng không đọc được text. Vui lòng kiểm tra EasyOCR hoặc Vision API."
@@ -391,6 +394,28 @@ class DocumentParser:
         except Exception as e:
             return f"[ERROR PDF {name}]: {e}"
 
+    def _ocr_pdf_fallback(self, path: str, name: str) -> str:
+        """Attempt OCR on scanned PDF pages. Returns empty string on failure."""
+        if not EASYOCR_AVAILABLE:
+            return ""
+        try:
+            doc = fitz.open(path)
+            pages_text = []
+            MAX_PAGES = 5  # Limit OCR to first 5 pages for performance
+            for i, page in enumerate(doc):
+                if i >= MAX_PAGES:
+                    pages_text.append(f"\n...(còn {len(doc) - MAX_PAGES} trang chua OCR)")
+                    break
+                pix = page.get_pixmap(dpi=150)
+                img = Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGB")
+                img_array = np.array(img)
+                page_text = self._ocr_image_array(img_array)
+                if page_text.strip():
+                    pages_text.append(f"=== Trang {i+1} ===\n{page_text}")
+            return "\n\n".join(pages_text) if pages_text else ""
+        except Exception:
+            return ""
+
     def _parse_image(self, path: str, name: str) -> str:
         if not EASYOCR_AVAILABLE:
             return "[Lỗi] Chưa cài easyocr"
@@ -441,7 +466,85 @@ class DocumentParser:
             raw = "\n".join(t for _, t, _ in results if t.strip())
             return self._correct_text_protonx(raw)
 
-        # Table logic...
-        # (copy full code _ocr_image_array của bạn vào đây)
-        # Tôi sẽ bổ sung đầy đủ nếu cần
-        return "[Table OCR logic - copy from original]"
+        # --- Table OCR: cluster by rows and columns ---
+        return self._ocr_table_from_results(results)
+
+    def _ocr_table_from_results(self, results) -> str:
+        """Cluster EasyOCR results into rows/columns, output pipe-delimited table."""
+        import numpy as np
+
+        # results is list of (bbox, text, confidence)
+        # bbox is [[x1,y1],[x2,y2],[x3,y3],[x4,y4]]
+
+        if not results:
+            return ""
+
+        # Collect row candidates by Y-center
+        y_centers = []
+        for bbox, text, conf in results:
+            ys = [p[1] for p in bbox]
+            y_center = (min(ys) + max(ys)) / 2
+            y_centers.append(y_center)
+
+        if not y_centers:
+            return ""
+
+        # Cluster Y centers
+        y_arr = np.array(y_centers)
+        y_sorted = np.sort(y_arr)
+        gaps = np.diff(y_sorted)
+        if len(gaps) > 0:
+            threshold = np.median(gaps) * 2.5
+        else:
+            threshold = 20
+
+        # Assign row IDs
+        row_ids = np.zeros(len(results), dtype=int)
+        sorted_indices = np.argsort(y_arr)
+        current_row = 0
+        prev_y = y_arr[sorted_indices[0]]
+        for idx in sorted_indices:
+            if y_arr[idx] - prev_y > max(threshold, 8):
+                current_row += 1
+            row_ids[idx] = current_row
+            prev_y = y_arr[idx]
+
+        # Group by row, sort by X within row
+        rows = {}
+        for i, (bbox, text, conf) in enumerate(results):
+            r = int(row_ids[i])
+            xs = [p[0] for p in bbox]
+            x_center = (min(xs) + max(xs)) / 2
+            if r not in rows:
+                rows[r] = []
+            rows[r].append((x_center, text.strip()))
+
+        # Determine number of columns from the row with most cells
+        max_cols = max(len(cells) for cells in rows.values()) if rows else 0
+        if max_cols == 0:
+            return ""
+
+        # Build table rows
+        lines = []
+        for r in sorted(rows.keys()):
+            cells = sorted(rows[r], key=lambda x: x[0])
+            # Distribute cells across max_cols positions
+            if len(cells) < max_cols:
+                xs = [c[0] for c in cells]
+                col_width = (max(xs) - min(xs)) / max(1, max_cols - 1) if len(xs) > 1 else 100
+                x_min = min(xs)
+                row_dict = {}
+                for x, text in cells:
+                    col_idx = int(round((x - x_min) / max(col_width, 1)))
+                    col_idx = max(0, min(col_idx, max_cols - 1))
+                    if col_idx in row_dict:
+                        row_dict[col_idx] += " " + text
+                    else:
+                        row_dict[col_idx] = text
+                cell_list = [row_dict.get(i, "") for i in range(max_cols)]
+            else:
+                cell_list = [t for _, t in cells[:max_cols]]
+
+            lines.append("| " + " | ".join(cell_list) + " |")
+
+        return "\n".join(lines)
