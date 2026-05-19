@@ -48,7 +48,7 @@
         <div class="mini-drop" id="mini-drop">
             <div class="mini-drop-icon">↑</div>
             <div class="mini-drop-label">Thả tệp hoặc <span class="browse">chọn</span></div>
-            <div class="mini-drop-hint mono">PDF · JPG · PNG</div>
+            <div class="mini-drop-hint mono">PDF · JPG · PNG · XLS · DOC</div>
         </div>
 
         <!-- Folder section -->
@@ -258,6 +258,13 @@
 
                 <!-- Composer -->
                 <div class="composer">
+                    <div id="chat-attachment-preview" class="chat-attachment-preview hidden">
+                        <div class="attachment-pill">
+                            <span class="attachment-icon">📄</span>
+                            <span id="attachment-name" class="attachment-name">filename.pdf</span>
+                            <button id="attachment-remove" class="attachment-remove">×</button>
+                        </div>
+                    </div>
                     <div class="composer-box" id="composer-box">
                         <textarea class="composer-input" id="chat-input" placeholder="Hỏi về tài liệu…" rows="2"></textarea>
                         <div class="composer-row">
@@ -265,12 +272,23 @@
                                 <span>⏎ GỬI</span>
                                 <span>SHIFT+⏎ XUỐNG DÒNG</span>
                             </div>
-                            <button class="send-btn" id="chat-send-btn" title="Gửi">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <line x1="22" y1="2" x2="11" y2="13"/>
-                                    <polygon points="22 2 15 22 11 13 2 9 22 2"/>
-                                </svg>
-                            </button>
+                            <div class="composer-actions">
+                                <input type="file" id="chat-file-input" class="hidden" accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx,.xls,.csv,.pptx">
+                                <button class="composer-action-btn" id="chat-attach-btn" title="Đính kèm tệp">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+                                    </svg>
+                                </button>
+                                <select id="chat-model-select" class="chat-model-select">
+                                    <option value="default">Đang tải...</option>
+                                </select>
+                                <button class="send-btn" id="chat-send-btn" title="Gửi">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <line x1="22" y1="2" x2="11" y2="13"/>
+                                        <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                                    </svg>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>

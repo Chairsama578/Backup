@@ -941,6 +941,82 @@ html, body {
     letter-spacing: 0.08em;
 }
 
+.composer-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.composer-action-btn {
+    background: transparent;
+    border: none;
+    color: var(--ink-400);
+    cursor: pointer;
+    padding: 6px;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+}
+.composer-action-btn:hover {
+    color: var(--ink-100);
+    background: var(--navy-700);
+}
+.chat-attachment-preview {
+    margin-bottom: 10px;
+    display: flex;
+    animation: fadeIn 0.2s ease-out;
+}
+.chat-attachment-preview.hidden { display: none; }
+.attachment-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--navy-800);
+    border: 1px solid var(--navy-700);
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+}
+.attachment-icon { font-size: 14px; }
+.attachment-name { color: var(--ink-100); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-remove {
+    background: transparent;
+    border: none;
+    color: var(--ink-400);
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    padding: 0 2px;
+}
+.attachment-remove:hover { color: var(--error-text); }
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.chat-model-select {
+    background: var(--navy-800);
+    border: 1px solid var(--navy-700);
+    color: var(--ink-400);
+    font-size: 11px;
+    font-family: var(--font-mono);
+    padding: 4px 8px;
+    border-radius: 4px;
+    outline: none;
+    cursor: pointer;
+    transition: all 0.15s;
+    max-width: 150px;
+}
+.chat-model-select:hover {
+    border-color: var(--navy-600);
+    color: var(--ink-100);
+}
+.chat-model-select:focus {
+    border-color: var(--blue-accent);
+}
+
 .send-btn {
     background: var(--accent);
     color: var(--navy-900);
