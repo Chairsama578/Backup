@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VietAIReader</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Login overlay -->
+<div id="login-overlay" class="login-overlay">
+    <div class="login-card">
+        <div class="login-brand">
+            <svg width="22" height="22" viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="14" stroke="currentColor" stroke-width="1.2"/><path d="M10 11 L16 22 L22 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="9" r="1.2" fill="currentColor"/></svg>
+            <span class="brand-name">VietAIReader</span>
+        </div>
+        <form id="login-form">
+            <div class="login-error hidden" id="login-error"></div>
+            <label class="login-label mono">Email</label>
+            <input type="text" class="login-input mono" id="login-email" placeholder="Ten dang nhap" required>
+            <label class="login-label mono">Mật khẩu</label>
+            <input type="password" class="login-input mono" id="login-password" placeholder="Nhập mật khẩu" required>
+            <button type="submit" class="btn btn-primary login-submit">Đăng nhập</button>
+        </form>
+    </div>
+</div>
+
+<!-- App shell: sidebar + main -->
+<div class="app" id="app">
+
+    <!-- ── SIDEBAR ── -->
+    <aside class="sidebar">
+        <div class="sidebar-head">
+            <svg class="logo-icon" width="22" height="22" viewBox="0 0 32 32" fill="none">
+                <circle cx="16" cy="16" r="14" stroke="currentColor" stroke-width="1.2"/>
+                <path d="M10 11 L16 22 L22 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="16" cy="9" r="1.2" fill="currentColor"/>
+            </svg>
+            <span class="logo-name">VietAIReader</span>
+            <span class="ver-tag mono">v0.2</span>
+        </div>
+
+        <!-- Mini dropzone -->
+        <div class="mini-drop" id="mini-drop">
+            <div class="mini-drop-icon">↑</div>
+            <div class="mini-drop-label">Thả tệp hoặc <span class="browse">chọn</span></div>
+            <div class="mini-drop-hint mono">PDF · JPG · PNG · XLS · DOC</div>
+        </div>
+
+        <!-- Folder section -->
+        <div class="section-label">
+            <span>THƯ MỤC</span>
+            <div class="section-actions">
+                <button class="section-btn" id="folder-choose">Chọn</button>
+                <button class="section-btn hidden" id="folder-refresh" title="Làm mới">⟳</button>
+            </div>
+        </div>
+        <div class="folder-path mono hidden" id="folder-path"></div>
+        <div class="sidebar-file-list" id="folder-file-list">
+            <div class="sidebar-empty" id="folder-empty">Chọn một thư mục</div>
+        </div>
+
+        <!-- Recent section -->
+        <div class="section-label">
+            <span>GẦN ĐÂY</span>
+        </div>
+        <div class="sidebar-search-wrap">
+            <input type="text" class="sidebar-search mono" id="history-search" placeholder="Tìm kiếm…">
+        </div>
+        <div class="recent-list" id="history-list">
+            <div class="sidebar-empty" id="history-empty">Chưa có lịch sử</div>
+        </div>
+
+        <!-- Footer: user + theme -->
+        <div class="sidebar-foot">
+            <div class="sidebar-avatar" id="sidebar-avatar">?</div>
+            <div class="sidebar-user-block">
+                <div class="sidebar-user-name" id="sidebar-user-name">Khách</div>
+                <div class="sidebar-user-plan mono" id="sidebar-user-plan">
+                    <button class="link-btn" id="login-trigger">Đăng nhập</button>
+                </div>
+            </div>
+            <button class="theme-toggle" id="theme-toggle">☾</button>
+        </div>
+    </aside>
+
+    <!-- ── MAIN ── -->
+    <main class="main" data-stage="idle">
+
+        <!-- Main header -->
+        <div class="main-head">
+            <div class="doc-title">
+                <div class="doc-name serif" id="doc-name">VietAIReader</div>
+                <div class="doc-meta mono" id="doc-meta">
+                    Tải tệp lên để bắt đầu ·
+                    <span id="user-info" class="hidden">
+                        <span id="user-name">—</span>
+                        <button class="logout-link" id="logout-btn">× Đăng xuất</button>
+                    </span>
+                </div>
+            </div>
+
+            <div class="action-row">
+                <!-- View switcher -->
+                <div class="view-switch">
+                    <button class="view-switch-btn active" id="btn-scan">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                        Quét <span class="kbd mono">1</span>
+                    </button>
+                    <button class="view-switch-btn" id="btn-chat">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                        Chat <span class="kbd mono">2</span>
+                    </button>
+                </div>
+
+                <div class="divider-v"></div>
+
+                <!-- Scan action bar -->
+                <div id="scan-action-bar" class="action-bar">
+                    <form id="upload-form" style="display:inline-flex">
+                        <button type="submit" id="submit-btn" class="btn btn-primary">
+                            <span class="spinner hidden" id="spinner"></span>
+                            <span class="btn-icon">✦</span>
+                            <span id="submit-label">Đọc văn bản</span>
+                        </button>
+                    </form>
+                    <button type="button" id="preview-btn" class="btn btn-ghost">◎ Xem trước</button>
+                    <button type="button" id="copy-btn" class="btn btn-ghost">⎘ Sao chép</button>
+                    <button type="button" id="download-btn" class="btn btn-ghost">⬇ .docx</button>
+                </div>
+
+                <!-- Chat action bar (hidden until chat view) -->
+                <div id="chat-action-bar" class="action-bar hidden">
+                    <button type="button" id="conv-new-btn" class="btn btn-ghost">＋ Thread mới</button>
+                    <button type="button" id="export-chat-btn" class="btn btn-ghost">⬇ Xuất chat</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── SCAN VIEW: split pane ── -->
+        <div class="scan-view" id="scan-view">
+
+            <!-- Left pane: dropzone → file pill → result text -->
+            <div class="pane pane-left">
+                <div class="pane-label mono" id="pane-left-label">
+                    <span id="pane-left-label-text">TÀI LIỆU GỐC</span>
+                    <span id="pane-page-info" class="pane-label-right"></span>
+                </div>
+                <div class="pane-body" id="pane-left-body">
+                    <div class="dropzone" id="drop-zone">
+                        <div class="dropzone-idle">
+                            <div class="dropzone-icon">⬆</div>
+                            <div class="dropzone-prompt">Kéo thả tệp hoặc <span class="link">chọn từ máy</span></div>
+                            <div class="dropzone-hint mono">PDF · JPG · PNG</div>
+                        </div>
+                        <div class="dropzone-uploaded">
+                            <div class="file-pill">
+                                <div class="file-icon">📄</div>
+                                <div class="file-meta">
+                                    <div class="file-name" id="file-name">—</div>
+                                    <div class="file-size mono" id="file-size">—</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Progress -->
+                    <div class="progress-box hidden" id="progress-box">
+                        <div class="progress-stage" data-stage="loading">
+                            <span class="progress-dot"></span>
+                            <span class="progress-label">Đang tải mô hình…</span>
+                        </div>
+                        <div class="progress-stage" data-stage="detect">
+                            <span class="progress-dot"></span>
+                            <span class="progress-label">Phát hiện dòng chữ</span>
+                        </div>
+                        <div class="progress-stage" data-stage="layout">
+                            <span class="progress-dot"></span>
+                            <span class="progress-label">Phân tích bố cục</span>
+                        </div>
+                        <div class="progress-stage" data-stage="recognize">
+                            <span class="progress-dot"></span>
+                            <span class="progress-label">Nhận dạng văn bản</span>
+                        </div>
+                        <div class="progress-stage" data-stage="correct">
+                            <span class="progress-dot"></span>
+                            <span class="progress-label">Sửa lỗi &amp; Nhóm đoạn</span>
+                        </div>
+                    </div>
+
+                    <!-- Status (errors) -->
+                    <div id="status" class="status hidden">
+                        <span id="status-text"></span>
+                    </div>
+
+                    <div class="detection-meta mono" id="detection-meta"></div>
+
+                    <!-- Extracted text (visible after scan) -->
+                    <section id="result-section" class="result-section">
+                        <pre id="result-text"></pre>
+                    </section>
+                </div>
+            </div>
+
+            <!-- Right pane: only visible before scan -->
+            <div class="pane pane-right" id="pane-right">
+                <div class="pane-label mono">
+                    <span>VĂN BẢN TRÍCH XUẤT · CÓ THỂ CHỈNH SỬA</span>
+                    <span class="pane-accuracy" id="pane-accuracy"></span>
+                </div>
+                <div class="pane-body pane-detected" id="pane-right-body">
+                    <div class="detected-empty" id="detected-empty">
+                        Văn bản nhận dạng sẽ xuất hiện ở đây sau khi quét.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── CHAT VIEW (hidden by default) ── -->
+        <section class="chat-view hidden" id="chat-view">
+            <div class="chat-inner">
+                <div class="chat-head">
+                    <div class="chat-title serif">Ask this document</div>
+                    <div class="chat-sub mono" id="chat-context">KHÔNG CÓ TÀI LIỆU</div>
+                </div>
+
+                <!-- Mode row -->
+                <div class="chat-mode-row mono">
+                    <button class="chat-mode-btn active" data-mode="RAG">RAG</button>
+                    <button class="chat-mode-btn" data-mode="Full Doc">Full Doc</button>
+                    <button class="chat-mode-btn" data-mode="Small Talk">Small Talk</button>
+                </div>
+
+                <!-- Conversations inline list -->
+                <div class="conv-bar">
+                    <div class="conversation-list" id="conv-list"></div>
+                    <div class="sidebar-empty hidden" id="conv-empty">Chưa có đoạn chat nào</div>
+                </div>
+
+                <!-- Messages -->
+                <div class="chat-stream" id="chat-messages">
+                    <div class="chat-empty" id="chat-empty">
+                        Quét tài liệu để bắt đầu trò chuyện.
+                    </div>
+                </div>
+
+                <!-- Suggestion chips -->
+                <div class="chips" id="chat-chips">
+                    <button class="chip" data-prompt="Tóm tắt tài liệu này trong 3 ý chính">Tóm tắt tài liệu này <span class="arrow">↗</span></button>
+                    <button class="chip" data-prompt="Các bên trong tài liệu là ai?">Các bên là ai? <span class="arrow">↗</span></button>
+                    <button class="chip" data-prompt="Thời hạn thực hiện là bao lâu?">Thời hạn là bao lâu? <span class="arrow">↗</span></button>
+                    <button class="chip" data-prompt="Liệt kê các nghĩa vụ chính của các bên">Nghĩa vụ chính <span class="arrow">↗</span></button>
+                </div>
+
+                <!-- Composer -->
+                <div class="composer">
+                    <div id="chat-attachment-preview" class="chat-attachment-preview hidden">
+                        <div class="attachment-pill">
+                            <span class="attachment-icon">📄</span>
+                            <span id="attachment-name" class="attachment-name">filename.pdf</span>
+                            <button id="attachment-remove" class="attachment-remove">×</button>
+                        </div>
+                    </div>
+                    <div class="composer-box" id="composer-box">
+                        <textarea class="composer-input" id="chat-input" placeholder="Hỏi về tài liệu…" rows="2"></textarea>
+                        <div class="composer-row">
+                            <div class="composer-hints mono">
+                                <span>⏎ GỬI</span>
+                                <span>SHIFT+⏎ XUỐNG DÒNG</span>
+                            </div>
+                            <div class="composer-actions">
+                                <input type="file" id="chat-file-input" class="hidden" accept=".pdf,.png,.jpg,.jpeg,.docx,.xlsx,.xls,.csv,.pptx">
+                                <button class="composer-action-btn" id="chat-attach-btn" title="Đính kèm tệp">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+                                    </svg>
+                                </button>
+                                <select id="chat-model-select" class="chat-model-select">
+                                    <option value="default">Đang tải...</option>
+                                </select>
+                                <button class="send-btn" id="chat-send-btn" title="Gửi">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <line x1="22" y1="2" x2="11" y2="13"/>
+                                        <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="chat-foot mono" id="chat-foot">
+                    CONTEXT: KHÔNG CÓ TÀI LIỆU
+                </div>
+            </div>
+        </section>
+
+    </main>
+</div>
+
+<!-- Preview Modal -->
+<div id="preview-modal" class="modal hidden">
+    <div class="modal-card">
+        <div class="modal-header">
+            <div class="modal-file">
+                <span class="file-icon">📄</span>
+                <div>
+                    <div class="modal-filename" id="modal-filename">—</div>
+                    <div class="mono modal-caption" id="modal-caption">DETECTED</div>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <div class="modal-page-nav hidden" id="modal-page-nav">
+                    <button id="modal-prev-page" type="button" class="btn btn-solid">◀</button>
+                    <span class="mono modal-page-info" id="modal-page-info">PAGE 1 / 1</span>
+                    <button id="modal-next-page" type="button" class="btn btn-solid">▶</button>
+                </div>
+                <button id="modal-save-btn" type="button" class="btn btn-solid">
+                    <span class="btn-icon">⬇</span> Lưu .docx
+                </button>
+                <div class="cta-divider"></div>
+                <button id="modal-close-btn" type="button" class="modal-close">✕</button>
+            </div>
+        </div>
+        <div class="modal-body">
+            <div class="modal-pane modal-pane-left">
+                <div class="modal-pane-title mono">Tài liệu gốc</div>
+                <div class="modal-canvas-wrapper">
+                    <canvas id="modal-canvas"></canvas>
+                </div>
+            </div>
+            <div class="modal-pane modal-pane-right">
+                <div class="modal-pane-title mono">Văn bản trích xuất · có thể chỉnh sửa</div>
+                <div id="modal-text-list"></div>
+            </div>
+        </div>
+        <div class="modal-footer mono">
+            <div class="modal-shortcuts">
+                <span>← →  TRANG</span>
+                <span>⌘C  SAO CHÉP</span>
+                <span>ESC  ĐÓNG</span>
+            </div>
+            <div id="modal-footer-info">—</div>
+        </div>
+    </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="toast hidden"></div>
+
+<script src="state.js"></script>
+<script src="preview.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
