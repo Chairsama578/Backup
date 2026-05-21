@@ -100,3 +100,13 @@ class ModelManager:
 
 # Singleton instance
 model_manager = ModelManager()
+
+# --- Convenience functions for easier importing ---
+def get_embeddings(model_name: str = "nomic-embed-text"):
+    return model_manager.get_embeddings(model_name)
+
+def get_llm(model_name: str = "qwen2.5:3b", temperature: float = 0.3):
+    return model_manager.get_llm(model_name, temperature)
+
+def list_available_models():
+    return model_manager.list_available_models()

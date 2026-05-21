@@ -273,6 +273,16 @@ class Api:
     def delete_conversation(self, conv_id: int):
         self.db.conv_delete(conv_id)
 
+    def rename_conversation(self, conv_id: int, title: str):
+        self.db.conv_rename(conv_id, title)
+
+    # ── Models ──────────────────────────────────────────────────────────────
+
+    def list_models(self) -> List[str]:
+        """Lấy danh sách các model LLM có sẵn từ Ollama."""
+        from backend.core.models import list_available_models
+        return list_available_models()
+
     # ── Health ──────────────────────────────────────────────────────────────
 
     def health(self) -> Dict:

@@ -1,4 +1,4 @@
-# OCR inference (ONNX Runtime — no PyTorch needed)
+﻿# OCR inference (ONNX Runtime — no PyTorch needed)
 onnxruntime==1.18.0
 
 # Image processing

@@ -182,6 +182,14 @@ class Database:
         conn.commit()
         conn.close()
 
+    def conv_rename(self, conv_id: int, title: str):
+        """Đổi tên conversation."""
+        conn = self._get_conn()
+        c = conn.cursor()
+        c.execute("UPDATE conversations SET title = ? WHERE id = ?", (title, conv_id))
+        conn.commit()
+        conn.close()
+
     # ====================== FILE ======================
     def file_save(self, user_email: str, department: str, filename: str,
                   parsed_text: str, file_size_kb: float, conversation_id=None) -> int:
