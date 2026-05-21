@@ -131,7 +131,7 @@ function createWindow() {
 ipcMain.handle('select-file', async () => {
     const { filePaths, canceled } = await dialog.showOpenDialog(mainWindow, {
         properties: ['openFile', 'multiSelections'],
-        filters: [{ name: 'Tai lieu', extensions: ['pdf', 'png', 'jpg', 'jpeg'] }],
+        filters: [{ name: 'Tai lieu', extensions: ['pdf', 'png', 'jpg', 'jpeg', 'docx', 'xlsx', 'xls', 'csv', 'pptx'] }],
     });
     if (canceled || !filePaths.length) return null;
     const fs = require('fs');
@@ -148,7 +148,7 @@ ipcMain.handle('select-folder', async () => {
     if (canceled || !filePaths.length) return null;
     const fs = require('fs');
     const dir = filePaths[0];
-    const allowed = ['.pdf', '.png', '.jpg', '.jpeg'];
+    const allowed = ['.pdf', '.png', '.jpg', '.jpeg', '.docx', '.xlsx', '.xls', '.csv', '.pptx'];
     const files = [];
     try {
         for (const name of fs.readdirSync(dir)) {
@@ -163,7 +163,7 @@ ipcMain.handle('select-folder', async () => {
 
 ipcMain.handle('refresh-folder', async (_e, dirPath) => {
     const fs = require('fs');
-    const allowed = ['.pdf', '.png', '.jpg', '.jpeg'];
+    const allowed = ['.pdf', '.png', '.jpg', '.jpeg', '.docx', '.xlsx', '.xls', '.csv', '.pptx'];
     const files = [];
     try {
         for (const name of fs.readdirSync(dirPath)) {

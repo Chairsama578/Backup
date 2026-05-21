@@ -12,7 +12,7 @@ from backend.core.db import Database
 from backend.core.auth import AuthManager, DEPARTMENTS, SUPERADMIN_CREDENTIALS
 from backend.core.parser import DocumentParser
 
-ALLOWED_EXTS = {'.pdf', '.png', '.jpg', '.jpeg'}
+ALLOWED_EXTS = {'.pdf', '.png', '.jpg', '.jpeg', '.docx', '.xlsx', '.xls', '.csv', '.pptx'}
 
 
 class Api:
@@ -46,6 +46,25 @@ class Api:
         ext = Path(file_path).suffix.lower()
         if ext not in ALLOWED_EXTS:
             return {'error': f'Unsupported format: {ext}'}
+        
+        # If it's an office document, use DocumentParser instead of OCR
+        if ext in {'.docx', '.xlsx', '.xls', '.csv', '.pptx'}:
+            try:
+                filename = Path(file_path).name
+                text = self.parser.parse_file(file_path, filename)
+                # Map to the same structure expected by frontend
+                paragraphs = [{"text": line} for line in text.split("\n") if line.strip()]
+                return {
+                    "text": text,
+                    "pages": [{
+                        "size": [800, 1000],
+                        "image": None,
+                        "paragraphs": paragraphs
+                    }]
+                }
+            except Exception as e:
+                return {'error': str(e)}
+
         try:
             self._ensure_models()
             return ocr_file(file_path, self._detector, self._layout, self._recognizer)
@@ -121,6 +140,9 @@ class Api:
 
     def get_file_text(self, file_id: int, user_email: str) -> Optional[str]:
         return self.db.file_get_text(file_id, user_email)
+
+    def get_file_text_by_name(self, filename: str, user_email: str) -> Optional[str]:
+        return self.db.file_get_text_by_name(filename, user_email)
 
     def delete_file(self, file_id: int, user_email: str) -> Dict:
         """Xoa mot file da upload."""
@@ -270,7 +292,10 @@ class Api:
     def get_conversation_messages(self, conv_id: int) -> List[Dict]:
         return self.db.conv_get_messages(conv_id)
 
-    def delete_conversation(self, conv_id: int):
+    def get_conversation_files(self, conv_id: int) -> List[Dict]:
+        return self.db.file_get_by_conv(conv_id)
+
+    def delete_conversation(self, conv_id: int) -> Dict:
         self.db.conv_delete(conv_id)
 
     def rename_conversation(self, conv_id: int, title: str):

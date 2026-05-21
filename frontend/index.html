@@ -48,7 +48,7 @@
         <div class="mini-drop" id="mini-drop">
             <div class="mini-drop-icon">↑</div>
             <div class="mini-drop-label">Thả tệp hoặc <span class="browse">chọn</span></div>
-            <div class="mini-drop-hint mono">PDF · JPG · PNG · XLS · DOC</div>
+            <div class="mini-drop-hint mono">PDF · JPG · PNG · DOCX · XLSX</div>
         </div>
 
         <!-- Folder section -->
@@ -155,7 +155,7 @@
                         <div class="dropzone-idle">
                             <div class="dropzone-icon">⬆</div>
                             <div class="dropzone-prompt">Kéo thả tệp hoặc <span class="link">chọn từ máy</span></div>
-                            <div class="dropzone-hint mono">PDF · JPG · PNG</div>
+                            <div class="dropzone-hint mono">PDF · JPG · PNG · DOCX · XLSX</div>
                         </div>
                         <div class="dropzone-uploaded">
                             <div class="file-pill">
@@ -279,6 +279,13 @@
                                         <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
                                     </svg>
                                 </button>
+                                <select id="chat-style-select" class="chat-model-select" title="Kiểu trình bày">
+                                    <option value="default">✨ Tự động</option>
+                                    <option value="table">📊 Bảng biểu</option>
+                                    <option value="bullets">📝 Ý chính</option>
+                                    <option value="detail">🔍 Chi tiết</option>
+                                    <option value="comparison">⚖️ So sánh</option>
+                                </select>
                                 <select id="chat-model-select" class="chat-model-select">
                                     <option value="default">Đang tải...</option>
                                 </select>
@@ -352,6 +359,33 @@
 <!-- Toast -->
 <div id="toast" class="toast hidden"></div>
 
+<!-- Session Files Modal -->
+<div id="session-files-modal" class="modal hidden">
+    <div class="modal-card" style="max-width: 600px; height: auto; max-height: 80vh;">
+        <div class="modal-header">
+            <div class="modal-file">
+                <span class="file-icon">📁</span>
+                <div>
+                    <div class="modal-filename">Tệp trong cuộc hội thoại</div>
+                    <div class="modal-caption" id="session-files-conv-title">—</div>
+                </div>
+            </div>
+            <button class="modal-close" id="session-files-close">&times;</button>
+        </div>
+        <div class="modal-body" style="grid-template-columns: 1fr; display: block; padding: 20px; overflow-y: auto;">
+            <div id="session-files-list" class="sidebar-file-list" style="max-height: 400px; padding: 0;">
+                <!-- Files will be listed here -->
+            </div>
+            <div id="session-files-empty" class="sidebar-empty hidden">Không có tệp nào trong cuộc hội thoại này</div>
+        </div>
+        <div class="modal-footer" style="justify-content: flex-end;">
+            <button class="btn btn-ghost" id="session-files-done">Đóng</button>
+        </div>
+    </div>
+</div>
+
+<script src="libs/marked.min.js"></script>
+<script src="libs/purify.min.js"></script>
 <script src="state.js"></script>
 <script src="preview.js"></script>
 <script src="app.js"></script>

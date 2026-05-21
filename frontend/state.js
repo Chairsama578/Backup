@@ -25,6 +25,8 @@ const state = {
     conversationId: null,     // current conversation ID
     conversations: [],        // [{ id, title, files_used, mode, updated_at }, ...]
     chatMode:     'RAG',      // 'RAG' | 'Full Doc' | 'Small Talk'
+    sessionContext: "",       // Full text context for the current session
+    sessionContextName: "",   // Name of the document used as context
 };
 
 function setStage(next) {

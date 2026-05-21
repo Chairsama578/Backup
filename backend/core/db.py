@@ -174,10 +174,11 @@ class Database:
         return rows
 
     def conv_delete(self, conv_id: int):
-        """Xoá conversation và tất cả messages liên quan."""
+        """Xoá conversation, messages và tất cả files liên quan."""
         conn = self._get_conn()
         c = conn.cursor()
         c.execute("DELETE FROM messages WHERE conversation_id = ?", (conv_id,))
+        c.execute("DELETE FROM uploaded_files WHERE conversation_id = ?", (conv_id,))
         c.execute("DELETE FROM conversations WHERE id = ?", (conv_id,))
         conn.commit()
         conn.close()
@@ -193,19 +194,22 @@ class Database:
     # ====================== FILE ======================
     def file_save(self, user_email: str, department: str, filename: str,
                   parsed_text: str, file_size_kb: float, conversation_id=None) -> int:
+        print(f"[DB] Saving file '{filename}' for user '{user_email}', conversation_id: {conversation_id}")
         conn = self._get_conn()
         c = conn.cursor()
 
-        # Check duplicate
-        c.execute('''
-            SELECT id FROM uploaded_files
-            WHERE user_email = ? AND filename = ? AND ABS(file_size_kb - ?) < 1.0
-            ORDER BY uploaded_at DESC LIMIT 1
-        ''', (user_email, filename, file_size_kb))
-        existing = c.fetchone()
-        if existing:
-            conn.close()
-            return existing[0]
+        # Check duplicate WITHIN the same conversation
+        if conversation_id:
+            c.execute('''
+                SELECT id FROM uploaded_files
+                WHERE user_email = ? AND filename = ? AND conversation_id = ?
+                ORDER BY uploaded_at DESC LIMIT 1
+            ''', (user_email, filename, conversation_id))
+            existing = c.fetchone()
+            if existing:
+                print(f"[DB] File already exists in this conversation (ID: {existing[0]})")
+                conn.close()
+                return existing[0]
 
         c.execute('''
             INSERT INTO uploaded_files 
@@ -214,8 +218,24 @@ class Database:
         ''', (user_email, department, filename, parsed_text, round(file_size_kb, 1),
               conversation_id, datetime.now().isoformat()))
         file_id = c.lastrowid
+
+        # [NEW] Sync files_used in conversations table
+        if conversation_id:
+            c.execute("SELECT files_used FROM conversations WHERE id = ?", (conversation_id,))
+            conv_row = c.fetchone()
+            if conv_row:
+                try:
+                    files_used = json.loads(conv_row["files_used"] or "[]")
+                    if filename not in files_used:
+                        files_used.append(filename)
+                        c.execute("UPDATE conversations SET files_used = ? WHERE id = ?",
+                                  (json.dumps(files_used, ensure_ascii=False), conversation_id))
+                except Exception as e:
+                    print(f"[DB] Error syncing files_used: {e}")
+
         conn.commit()
         conn.close()
+        print(f"[DB] File saved successfully with ID: {file_id}")
         return file_id
 
     def file_get_list(self, user_email: str):
@@ -229,11 +249,32 @@ class Database:
         conn.close()
         return rows
 
+    def file_get_by_conv(self, conv_id: int):
+        """Lấy danh sách file thuộc về một phiên chat cụ thể."""
+        conn = self._get_conn()
+        c = conn.cursor()
+        c.execute('''
+            SELECT id, filename, file_size_kb, uploaded_at
+            FROM uploaded_files WHERE conversation_id = ? ORDER BY uploaded_at DESC
+        ''', (conv_id,))
+        rows = [dict(row) for row in c.fetchall()]
+        conn.close()
+        return rows
+
     def file_get_text(self, file_id: int, user_email: str) -> Optional[str]:
         conn = self._get_conn()
         c = conn.cursor()
         c.execute("SELECT parsed_text FROM uploaded_files WHERE id = ? AND user_email = ?",
                   (file_id, user_email))
+        row = c.fetchone()
+        conn.close()
+        return row["parsed_text"] if row else None
+
+    def file_get_text_by_name(self, filename: str, user_email: str) -> Optional[str]:
+        conn = self._get_conn()
+        c = conn.cursor()
+        c.execute("SELECT parsed_text FROM uploaded_files WHERE filename = ? AND user_email = ? ORDER BY uploaded_at DESC LIMIT 1",
+                  (filename, user_email))
         row = c.fetchone()
         conn.close()
         return row["parsed_text"] if row else None

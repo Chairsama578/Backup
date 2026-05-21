@@ -54,6 +54,15 @@ const FOLDER_KEY  = "chatboxocr_folder";
 
 const ALLOWED_EXTS = [".pdf", ".png", ".jpg", ".jpeg", ".docx", ".xlsx", ".xls", ".csv", ".pptx"];
 const _chatModelSelect = document.getElementById("chat-model-select");
+const _chatStyleSelect = document.getElementById("chat-style-select");
+
+// Session Files Modal elements
+const _sessionFilesModal     = document.getElementById("session-files-modal");
+const _sessionFilesList      = document.getElementById("session-files-list");
+const _sessionFilesEmpty     = document.getElementById("session-files-empty");
+const _sessionFilesConvTitle = document.getElementById("session-files-conv-title");
+const _sessionFilesClose     = document.getElementById("session-files-close");
+const _sessionFilesDone      = document.getElementById("session-files-done");
 
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -287,6 +296,8 @@ function _renderChatMessages() {
         const wrap   = document.createElement("div");
         const isUser = msg.role === "user";
         const isBot  = msg.role === "bot" || msg.role === "bot_streaming" || msg.role === "assistant";
+        const isStreaming = msg.role === "bot_streaming";
+        
         wrap.className = "chat-message " + (isUser ? "chat-user" : isBot ? "chat-bot" : "chat-system");
 
         const avatar = document.createElement("div");
@@ -300,12 +311,52 @@ function _renderChatMessages() {
         role.className = "chat-msg-role";
         role.textContent = isUser ? "BẠN" : isBot ? "VIETAIREADER" : "HỆ THỐNG";
 
-        const text = document.createElement("div");
-        text.className = "chat-msg-text";
-        text.textContent = msg.text;
+        const textEl = document.createElement("div");
+        textEl.className = "chat-msg-text";
+        
+        if (isUser) {
+            textEl.textContent = msg.text;
+        } else if (isBot) {
+            if (isStreaming && !msg.text) {
+                // Thinking indicator
+                const thinking = document.createElement("div");
+                thinking.className = "thinking";
+                thinking.innerHTML = "<span></span><span></span><span></span>";
+                textEl.appendChild(thinking);
+            } else {
+                // Markdown rendering
+                try {
+                    const rawHtml = marked.parse(msg.text || "");
+                    const cleanHtml = DOMPurify.sanitize(rawHtml);
+                    textEl.innerHTML = cleanHtml;
+                } catch (e) {
+                    textEl.textContent = msg.text;
+                }
+            }
+
+            // Actions for bot messages
+            if (!isStreaming) {
+                const actions = document.createElement("div");
+                actions.className = "chat-msg-actions";
+                
+                const copyBtn = document.createElement("button");
+                copyBtn.className = "chat-msg-btn";
+                copyBtn.title = "Sao chép";
+                copyBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
+                copyBtn.addEventListener("click", () => {
+                    navigator.clipboard.writeText(msg.text);
+                    _showToast("Đã sao chép tin nhắn");
+                });
+                
+                actions.appendChild(copyBtn);
+                body.appendChild(actions);
+            }
+        } else {
+            textEl.textContent = msg.text;
+        }
 
         body.appendChild(role);
-        body.appendChild(text);
+        body.appendChild(textEl);
         wrap.appendChild(avatar);
         wrap.appendChild(body);
         _chatMessages.appendChild(wrap);
@@ -343,6 +394,19 @@ async function _sendChatMessage() {
                 if (!attachedContext || attachedContext.trim() === "") {
                     _showToast("Cảnh báo: Tệp không có nội dung văn bản");
                 }
+                
+                // [NEW] Persist the attached file in the database and link to conversation
+                if (state.loggedIn && state.user && state.conversationId) {
+                    await window.electronAPI.callApi("save_uploaded_file", {
+                        user_email:      state.user.email,
+                        department:      state.user.department || "",
+                        filename:        _attachedFile.name,
+                        parsed_text:     attachedContext || "",
+                        file_size_kb:    (_attachedFile.size || 0) / 1024,
+                        conversation_id: state.conversationId,
+                    });
+                    console.log("[Chat] Attached file persisted and linked to conv:", state.conversationId);
+                }
             } else {
                 const errMsg = parseResult ? parseResult.error : "Không có phản hồi từ hệ thống";
                 addChatMessage("bot", "Lỗi phân tích tệp: " + errMsg);
@@ -370,7 +434,22 @@ async function _sendChatMessage() {
         .filter(m => m.role !== "system" && m.role !== "bot_streaming")
         .map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.text }));
 
-    const context = attachedContext || _fullText() || "";
+    // Inject presentation style instruction
+    const style = _chatStyleSelect ? _chatStyleSelect.value : "default";
+    if (style !== "default") {
+        let styleNote = "";
+        if (style === "table")      styleNote = "Hãy trình bày câu trả lời dưới dạng BẢNG BIỂU (Markdown table) nếu có dữ liệu phù hợp.";
+        if (style === "bullets")    styleNote = "Hãy trình bày câu trả lời dưới dạng DANH SÁCH Ý CHÍNH (Bullet points), ngắn gọn, súc tích.";
+        if (style === "detail")     styleNote = "Hãy PHÂN TÍCH CHI TIẾT, giải thích kỹ lưỡng các khía cạnh và cung cấp dẫn chứng từ tài liệu.";
+        if (style === "comparison") styleNote = "Hãy thực hiện SO SÁNH ĐỐI CHIẾU các thông tin liên quan trong tài liệu.";
+        
+        if (messages.length > 0) {
+            messages[messages.length - 1].content += `\n\n[GHI CHÚ VỀ TRÌNH BÀY: ${styleNote}]`;
+        }
+    }
+
+    // Context Priority: 1. Current attachment, 2. Session Context (persisted), 3. Current OCR Result
+    const context = attachedContext || state.sessionContext || _fullText() || "";
     const modelName = _chatModelSelect.value;
 
     try {
@@ -382,6 +461,7 @@ async function _sendChatMessage() {
         }
 
         if (state.conversationId) {
+            console.log("[Chat] Saving message to conv_id:", state.conversationId);
             await window.electronAPI.callApi("add_message", {
                 conv_id: state.conversationId, role: "user", content: displayText,
             });
@@ -390,6 +470,8 @@ async function _sendChatMessage() {
                     conv_id: state.conversationId, role: "assistant", content: result.reply,
                 });
             }
+            // If this was the first message, refresh conversations to show title/meta
+            if (messages.length <= 1) _loadConversations();
         }
     } catch (err) {
         addChatMessage("bot", "Lỗi: " + (err.message || String(err)));
@@ -399,6 +481,9 @@ async function _sendChatMessage() {
 
 function _feedDocumentToChat(text, filename) {
     state.chatMessages = [];
+    state.sessionContext = text;
+    state.sessionContextName = filename;
+    
     const label = filename ? filename.toUpperCase() : "TÀI LIỆU";
     if (_chatContext) _chatContext.textContent = label;
     if (_chatFoot)    _chatFoot.textContent = "CONTEXT: " + label;
@@ -421,10 +506,18 @@ document.getElementById("chat-chips").querySelectorAll(".chip").forEach(chip => 
     });
 });
 
-// Streaming token handler (integration point, not yet fully wired)
+// Streaming token handler
 window.electronAPI.onChatToken((msg) => {
-    if (msg.done) return;
     const last = state.chatMessages[state.chatMessages.length - 1];
+    
+    if (msg.done) {
+        if (last && last.role === "bot_streaming") {
+            last.role = "bot";
+            _renderChatMessages();
+        }
+        return;
+    }
+
     if (last && last.role === "bot_streaming") {
         last.text += msg.token;
     } else {
@@ -433,29 +526,6 @@ window.electronAPI.onChatToken((msg) => {
     _renderChatMessages();
 });
 
-setInterval(() => {
-    let changed = false;
-    state.chatMessages.forEach(m => {
-        if (m.role === "bot_streaming") { m.role = "bot"; changed = true; }
-    });
-    if (changed) _renderChatMessages();
-}, 500);
-
-
-// ── Conversations ─────────────────────────────────────────────────────────────
-
-async function _loadConversations() {
-    if (!state.user) return;
-    try {
-        const result = await window.electronAPI.callApi("get_conversations", {
-            user_email: state.user.email,
-        });
-        state.conversations = result || [];
-    } catch {
-        state.conversations = [];
-    }
-    _renderConversations();
-}
 
 function _renderConversations() {
     _convList.innerHTML = "";
@@ -472,7 +542,10 @@ function _renderConversations() {
         el.innerHTML = `
             <div class="conv-entry-title" title="Double click để đổi tên">${title}</div>
             <span class="conv-entry-meta">${date}</span>
-            <button class="conv-entry-delete" title="Xoá">×</button>`;
+            <div class="conv-entry-actions">
+                <button class="conv-entry-files" title="Xem file">📁</button>
+                <button class="conv-entry-delete" title="Xoá">×</button>
+            </div>`;
 
         const titleEl = el.querySelector(".conv-entry-title");
         titleEl.addEventListener("dblclick", async (evt) => {
@@ -484,16 +557,27 @@ function _renderConversations() {
             }
         });
 
+        el.querySelector(".conv-entry-files").addEventListener("click", (evt) => {
+            evt.stopPropagation();
+            _openSessionFiles(conv.id, title);
+        });
+
         el.querySelector(".conv-entry-delete").addEventListener("click", async (evt) => {
             evt.stopPropagation();
-            await window.electronAPI.callApi("delete_conversation", { conv_id: conv.id });
-            if (state.conversationId === conv.id) { state.conversationId = null; state.chatMessages = []; _renderChatMessages(); }
-            _loadConversations();
+            if (confirm(`Bạn có chắc muốn xoá đoạn chat "${title}"? Tất cả tệp liên quan cũng sẽ bị xoá.`)) {
+                await window.electronAPI.callApi("delete_conversation", { conv_id: conv.id });
+                if (state.conversationId === conv.id) { 
+                    setConversationId(null); 
+                    state.chatMessages = []; 
+                    _renderChatMessages(); 
+                }
+                _loadConversations();
+            }
         });
 
         el.addEventListener("click", async (evt) => {
-            // Prevent click if clicking the delete button or double-clicking the title
-            if (evt.target.classList.contains("conv-entry-delete") || 
+            // Prevent click if clicking action buttons
+            if (evt.target.closest(".conv-entry-actions") || 
                 (evt.target.classList.contains("conv-entry-title") && evt.detail > 1)) {
                 return;
             }
@@ -515,33 +599,39 @@ function _renderConversations() {
             // 2. Try to load file context if available
             let docName = "";
             let docText = "";
-            if (conv.files_used) {
-                try {
-                    const files = typeof conv.files_used === "string" ? JSON.parse(conv.files_used) : conv.files_used;
-                    if (files && files.length > 0) {
-                        docName = files[0];
-                        const history = _loadHistory();
-                        const entry = history.find(e => e.name === docName);
-                        if (entry) {
-                            setPages(entry.pages);
-                            docText = entry.pages.map(p => p.paragraphs.map(pa => pa.text).join("\n")).join("\n\n--- Trang mới ---\n\n");
-                            _resultText.textContent = docText || "(Không tìm thấy văn bản)";
-                            _detMeta.textContent = `LỊCH SỬ · ${entry.paraCount} ĐOẠN · ${entry.pageCount} TRANG · ${entry.name.toUpperCase()}`;
-                            _updateDocHeader(entry.name, entry.pageCount, entry.paraCount);
-                            setStage("detected");
-                            const leftLabel = document.getElementById("pane-left-label-text");
-                            if (leftLabel) leftLabel.textContent = "VĂN BẢN TRÍCH XUẤT";
-                        }
+            
+            // Fetch session files to use the most recent one as context
+            try {
+                const sessionFiles = await window.electronAPI.callApi("get_conversation_files", { conv_id: conv.id });
+                if (sessionFiles && sessionFiles.length > 0) {
+                    const latestFile = sessionFiles[0];
+                    docName = latestFile.filename;
+                    
+                    const dbText = await window.electronAPI.callApi("get_file_text", {
+                        file_id: latestFile.id,
+                        user_email: state.user.email
+                    });
+                    if (dbText) {
+                        docText = dbText;
+                        state.sessionContext = docText; // CRITICAL: Persist for subsequent questions
+                        state.sessionContextName = docName;
+                        
+                        _resultText.textContent = docText;
+                        _detMeta.textContent = `SESSION · ${docName.toUpperCase()}`;
+                        _updateDocHeader(docName, null, null);
+                        setStage("detected");
+                        document.getElementById("pane-left-label-text").textContent = "VĂN BẢN TỪ PHIÊN CHAT";
                     }
-                } catch(e) {
-                    console.error("Error loading file context:", e);
                 }
+            } catch (e) {
+                console.error("Error loading session files:", e);
             }
             
             // 3. Update chat labels
-            const label = docName ? docName.toUpperCase() : "TÀI LIỆU";
-            if (_chatContext) _chatContext.textContent = label;
-            if (_chatFoot)    _chatFoot.textContent = "CONTEXT: " + label;
+            const label = docName || state.sessionContextName || "TÀI LIỆU";
+            const labelUpper = label.toUpperCase();
+            if (_chatContext) _chatContext.textContent = labelUpper;
+            if (_chatFoot)    _chatFoot.textContent = "CONTEXT: " + labelUpper;
 
             // 4. Fetch and render messages
             try {
@@ -566,6 +656,97 @@ function _renderConversations() {
 
         _convList.appendChild(el);
     });
+}
+
+// ── Session Files Modal Logic ────────────────────────────────────────────────
+
+async function _openSessionFiles(convId, convTitle) {
+    _sessionFilesConvTitle.textContent = convTitle;
+    _sessionFilesModal.classList.remove("hidden");
+    _sessionFilesList.innerHTML = "";
+    _sessionFilesEmpty.classList.add("hidden");
+
+    try {
+        const files = await window.electronAPI.callApi("get_conversation_files", { conv_id: convId });
+        _renderSessionFiles(files, convId);
+    } catch (err) {
+        _showToast("Lỗi tải danh sách tệp");
+    }
+}
+
+function _renderSessionFiles(files, convId) {
+    _sessionFilesList.innerHTML = "";
+    if (!files || files.length === 0) {
+        _sessionFilesEmpty.classList.remove("hidden");
+        return;
+    }
+    _sessionFilesEmpty.classList.add("hidden");
+
+    files.forEach(file => {
+        const ext = file.filename.split(".").pop().toUpperCase();
+        const el = document.createElement("div");
+        el.className = "history-entry";
+        el.innerHTML = `
+            <div class="history-thumb">${ext}</div>
+            <div class="history-info">
+                <div class="history-entry-name">${file.filename}</div>
+                <div class="history-entry-meta">
+                    <span>${Math.round(file.file_size_kb)} KB</span>
+                    <span>·</span>
+                    <span>${new Date(file.uploaded_at).toLocaleString("vi-VN")}</span>
+                </div>
+            </div>
+            <div class="history-actions" style="display:flex; gap:4px; margin-left:auto; opacity:1">
+                <button class="kb-file-view" title="Xem nội dung">🔍</button>
+                <button class="history-entry-delete" title="Xoá khỏi session">×</button>
+            </div>`;
+
+        el.querySelector(".kb-file-view").addEventListener("click", async () => {
+            const text = await window.electronAPI.callApi("get_file_text", {
+                file_id: file.id,
+                user_email: state.user.email
+            });
+            if (text) {
+                _resultText.textContent = text;
+                setStage("detected");
+                _updateDocHeader(file.filename, null, null);
+                _switchView("scan");
+                _sessionFilesModal.classList.add("hidden");
+            }
+        });
+
+        el.querySelector(".history-entry-delete").addEventListener("click", async () => {
+            if (confirm(`Xoá tệp "${file.filename}" khỏi đoạn chat này?`)) {
+                await window.electronAPI.callApi("delete_file", {
+                    file_id: file.id,
+                    user_email: state.user.email
+                });
+                const updated = await window.electronAPI.callApi("get_conversation_files", { conv_id: convId });
+                _renderSessionFiles(updated, convId);
+            }
+        });
+
+        _sessionFilesList.appendChild(el);
+    });
+}
+
+_sessionFilesClose.addEventListener("click", () => _sessionFilesModal.classList.add("hidden"));
+_sessionFilesDone.addEventListener("click", () => _sessionFilesModal.classList.add("hidden"));
+
+
+// ── Conversations ─────────────────────────────────────────────────────────────
+
+async function _loadConversations() {
+    if (!state.user) return;
+    try {
+        const result = await window.electronAPI.callApi("get_conversations", {
+            user_email: state.user.email,
+        });
+        state.conversations = result || [];
+    } catch {
+        state.conversations = [];
+    }
+    _renderConversations();
 }
 
 _convNewBtn.addEventListener("click", async () => {
@@ -907,7 +1088,7 @@ _dropZone.addEventListener("drop", (e) => {
 
     const files = _validateFiles([...e.dataTransfer.files]);
     if (!files.length) {
-        _showError("Định dạng không hỗ trợ. Chỉ chấp nhận PDF, PNG, JPG.");
+        _showError("Định dạng không hỗ trợ. Chấp nhận PDF, JPG, PNG, DOCX, XLSX.");
         return;
     }
     const withPaths = [];
@@ -983,6 +1164,11 @@ _form.addEventListener("submit", async (e) => {
         document.getElementById("pane-left-label-text").textContent = "VĂN BẢN TRÍCH XUẤT";
         _renderFolderFiles();
         _feedDocumentToChat(lastData.text || "", queue[queue.length - 1].name);
+
+        // If a conversation is active, refresh the session files list in case the modal is open
+        if (state.conversationId && !_sessionFilesModal.classList.contains("hidden")) {
+            _openSessionFiles(state.conversationId, state.conversations.find(c => c.id === state.conversationId)?.title || "Current Chat");
+        }
     }
 
     _submitBtn.disabled = false;
