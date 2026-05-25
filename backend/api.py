@@ -43,15 +43,18 @@ class Api:
     # ── OCR (our pipeline — PP-OCRv5 + VNCV) ────────────────────────────────
 
     def ocr(self, file_path: str) -> dict:
+        filename = Path(file_path).name
         ext = Path(file_path).suffix.lower()
+        print(f"[API] OCR called for: {filename} (EXT: {ext})")
+        
         if ext not in ALLOWED_EXTS:
             return {'error': f'Unsupported format: {ext}'}
         
-        # If it's an office document, use DocumentParser instead of OCR
-        if ext in {'.docx', '.xlsx', '.xls', '.csv', '.pptx'}:
+        # Office documents and other text-based formats
+        if ext in {'.docx', '.xlsx', '.xls', '.csv', '.pptx', '.txt'}:
             try:
-                filename = Path(file_path).name
                 text = self.parser.parse_file(file_path, filename)
+                print(f"[API] Parsed office/text doc: {filename}, length: {len(text)}")
                 # Map to the same structure expected by frontend
                 paragraphs = [{"text": line} for line in text.split("\n") if line.strip()]
                 return {
@@ -63,21 +66,35 @@ class Api:
                     }]
                 }
             except Exception as e:
+                print(f"[API] Error parsing {filename}: {e}")
                 return {'error': str(e)}
 
+        # PDF and Images use the OCR engine
         try:
             self._ensure_models()
-            return ocr_file(file_path, self._detector, self._layout, self._recognizer)
+            res = ocr_file(file_path, self._detector, self._layout, self._recognizer)
+            print(f"[API] OCR completed for {filename}, text length: {len(res.get('text', ''))}")
+            return res
         except Exception as e:
+            print(f"[API] OCR error for {filename}: {e}")
             return {'error': str(e)}
 
     # ── Office document parser ──────────────────────────────────────────────
 
     def parse_document(self, file_path: str, filename: str) -> dict:
+        """Unified parser for chat attachments — same logic as ocr() but returns simple dict."""
+        print(f"[API] parse_document called for: {filename}")
         try:
-            text = self.parser.parse_file(file_path, filename)
+            # Re-use ocr() logic to get text
+            res = self.ocr(file_path)
+            if "error" in res:
+                return {"success": False, "error": res["error"]}
+            
+            text = res.get("text", "")
+            print(f"[API] parse_document SUCCESS for {filename}, length: {len(text)}")
             return {"success": True, "filename": filename, "text": text}
         except Exception as e:
+            print(f"[API] parse_document EXCEPTION for {filename}: {e}")
             return {"success": False, "error": str(e)}
 
     # ── DOCX export ─────────────────────────────────────────────────────────
@@ -203,16 +220,15 @@ class Api:
              messages: List[Dict],
              context: Optional[str] = None,
              mode: str = "RAG",
-             temperature: float = 0.3) -> Dict:
-        """Chat with optional RAG retrieval.
-
-        - Small Talk: no context, free conversation.
-        - RAG: splits context -> builds Chroma vectorstore -> retrieves top
-          chunks for the query -> passes retrieved context to LLM.
-        - Full Doc: passes entire context to LLM.
-        """
+             temperature: float = 0.3,
+             conv_id: Optional[int] = None) -> Dict:
+        """Chat with optional RAG retrieval."""
         try:
             self._ensure_chat()
+
+            # --- CRITICAL: Reload context from DB for subsequent messages ---
+            if conv_id and (not context or context.strip() == ""):
+                context = self.db.file_get_text_by_conv(conv_id)
 
             # --- RAG mode: retrieve relevant chunks ---
             rag_context = None
@@ -243,6 +259,10 @@ class Api:
                 if query and self._rag.vectorstore:
                     retrieved = self._rag.retrieve(query, k=6)
                     rag_context = self._rag.build_context(retrieved, max_length=8000)
+                    
+                    # Fallback if RAG finds nothing but global context exists
+                    if "Không tìm thấy tài liệu liên quan" in rag_context and len(context) > 0:
+                        rag_context = context[:4000]
                 else:
                     rag_context = context
 

@@ -52,7 +52,7 @@ const HISTORY_KEY = "chatboxocr_history";
 const HISTORY_MAX = 20;
 const FOLDER_KEY  = "chatboxocr_folder";
 
-const ALLOWED_EXTS = [".pdf", ".png", ".jpg", ".jpeg", ".docx", ".xlsx", ".xls", ".csv", ".pptx"];
+const ALLOWED_EXTS = [".pdf", ".png", ".jpg", ".jpeg", ".docx", ".xlsx", ".xls", ".csv", ".pptx", ".txt"];
 const _chatModelSelect = document.getElementById("chat-model-select");
 const _chatStyleSelect = document.getElementById("chat-style-select");
 
@@ -453,7 +453,7 @@ async function _sendChatMessage() {
     const modelName = _chatModelSelect.value;
 
     try {
-        const result = await window.electronAPI.chat(messages, context, state.chatMode, modelName);
+        const result = await window.electronAPI.chat(messages, context, state.chatMode, modelName, state.conversationId);
         if (result.error) {
             addChatMessage("bot", "Lỗi: " + result.error);
         } else if (result.reply) {

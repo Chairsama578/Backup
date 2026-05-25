@@ -204,8 +204,8 @@ ipcMain.handle('export-docx', async (_e, pagesJson) => {
 
 // ── Chat (with streaming) ─────────────────────────────────────────────────────
 
-ipcMain.handle('chat', (_e, messages, context, mode) =>
-    callSidecar('chat', { messages, context, mode })
+ipcMain.handle('chat', (_e, messages, context, mode, conv_id) =>
+    callSidecar('chat', { messages, context, mode, conv_id })
 );
 
 // ── Monitor window ────────────────────────────────────────────────────────────

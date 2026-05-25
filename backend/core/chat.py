@@ -35,7 +35,16 @@ class ChatManager:
 
     # ====================== PROMPTS ======================
     @staticmethod
-    def get_smalltalk_prompt():
+    def get_smalltalk_prompt(has_context=False):
+        if has_context:
+            return ChatPromptTemplate.from_template(
+                """Bạn là trợ lý AI thông minh. Bạn có thể tham khảo tài liệu dưới đây nếu câu hỏi liên quan, nhưng ưu tiên trả lời tự nhiên và thân thiện.
+
+TÀI LIỆU THAM KHẢO:
+{context}
+
+Câu hỏi: {question}"""
+            )
         return ChatPromptTemplate.from_template(
             """Bạn là trợ lý AI thông minh, thân thiện. Trả lời bằng tiếng Việt tự nhiên, hữu ích.
 
@@ -103,9 +112,11 @@ Câu hỏi: {question}"""
 
             # Xác định prompt phù hợp
             if "Small Talk" in mode or not context:
-                prompt = self.get_smalltalk_prompt()
+                prompt = self.get_smalltalk_prompt(has_context=bool(context))
                 chain = prompt | llm
                 input_data = {"question": messages[-1]["content"]}
+                if context:
+                    input_data["context"] = context
             elif "RAG" in mode:
                 prompt = self.get_rag_prompt()
                 chain = prompt | llm

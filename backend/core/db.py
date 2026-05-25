@@ -194,7 +194,7 @@ class Database:
     # ====================== FILE ======================
     def file_save(self, user_email: str, department: str, filename: str,
                   parsed_text: str, file_size_kb: float, conversation_id=None) -> int:
-        print(f"[DB] Saving file '{filename}' for user '{user_email}', conversation_id: {conversation_id}")
+        print(f"[DB] file_save: '{filename}', conv_id: {conversation_id}, text_len: {len(parsed_text)}")
         conn = self._get_conn()
         c = conn.cursor()
 
@@ -235,7 +235,7 @@ class Database:
 
         conn.commit()
         conn.close()
-        print(f"[DB] File saved successfully with ID: {file_id}")
+        print(f"[DB] file_save SUCCESS: id={file_id}")
         return file_id
 
     def file_get_list(self, user_email: str):
@@ -260,6 +260,29 @@ class Database:
         rows = [dict(row) for row in c.fetchall()]
         conn.close()
         return rows
+
+    def file_get_text_by_conv(self, conv_id: int) -> str:
+        """Lấy toàn bộ nội dung text của tất cả file trong một phiên chat."""
+        print(f"[DB] file_get_text_by_conv: conv_id={conv_id}")
+        conn = self._get_conn()
+        c = conn.cursor()
+        c.execute("SELECT parsed_text, filename FROM uploaded_files WHERE conversation_id = ?", (conv_id,))
+        rows = c.fetchall()
+        conn.close()
+        
+        if not rows:
+            print(f"[DB] file_get_text_by_conv: NO FILES FOUND for conv_id={conv_id}")
+            return ""
+        
+        texts = []
+        for r in rows:
+            t = r['parsed_text']
+            print(f"[DB] file_get_text_by_conv: FOUND '{r['filename']}', length: {len(t)}")
+            texts.append(f"--- Nội dung từ file: {r['filename']} ---\n{t}")
+        
+        full_text = "\n\n".join(texts)
+        print(f"[DB] file_get_text_by_conv: TOTAL LENGTH: {len(full_text)}")
+        return full_text
 
     def file_get_text(self, file_id: int, user_email: str) -> Optional[str]:
         conn = self._get_conn()

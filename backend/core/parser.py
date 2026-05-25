@@ -381,15 +381,19 @@ class DocumentParser:
             return f"[Lỗi PPTX {name}]: {e}"
 
     def _parse_pdf(self, path: str, name: str) -> str:
-        # (Giữ nguyên logic dài của bạn)
-        # Vì quá dài, tôi sẽ cung cấp đầy đủ nếu bạn cần, nhưng để tránh message quá dài, tôi confirm trước.
-        # Hiện tại tôi paste phần khung quan trọng nhất.
+        """Parse PDF using PyMuPDF (fitz) - Extracts text and handles layout simply."""
         try:
             doc = fitz.open(path)
-            # ... (full logic detect text vs scan pages)
-            # Bạn có thể copy phần _parse_pdf từ app.py vào đây
-            # Tôi sẽ paste đầy đủ nếu bạn reply "pdf full"
-            return "[PDF Parser - Full logic pending full paste]"
+            full_text = []
+            for i, page in enumerate(doc):
+                text = page.get_text("text").strip()
+                if text:
+                    full_text.append(f"=== Trang {i+1} ===\n{text}")
+                else:
+                    full_text.append(f"=== Trang {i+1} ===\n[Trang scan hoặc không có text]")
+            
+            result = "\n\n".join(full_text)
+            return result if result.strip() else "[Tài liệu PDF trống hoặc không đọc được text]"
         except Exception as e:
             return f"[ERROR PDF {name}]: {e}"
 

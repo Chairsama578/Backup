@@ -20,7 +20,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     callApi: (method, params) => ipcRenderer.invoke('call-api', method, params || {}),
 
     // Chat (with streaming)
-    chat: (messages, context, mode) => ipcRenderer.invoke('chat', messages, context, mode),
+    chat: (messages, context, mode, conv_id) => ipcRenderer.invoke('chat', messages, context, mode, conv_id),
     onChatToken: (callback) => {
         ipcRenderer.on('chat-token', (_event, msg) => callback(msg));
     },
